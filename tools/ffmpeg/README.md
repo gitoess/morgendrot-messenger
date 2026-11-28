@@ -36,7 +36,7 @@ Nach dem Entpacken sollte `POST /api/messenger-audio-to-opus` und `scripts/encod
 
 ## Git / Repo-Größe
 
-Die Binaries sind **groß** (oft 50–100+ MiB). Optional in `.gitignore` die Dateien unter `tools/ffmpeg/bin/*` ausnehmen und ffmpeg nur auf dem Zielrechner wie oben ablegen – die **README** bleibt die Anleitung für jedes Deployment.
+Die Binaries sind **groß** (oft 50–100+ MiB). **`tools/ffmpeg/bin/*.exe`** (inkl. `ffmpeg`/`ffplay`/`ffprobe`) sind **gitignore** — nicht committen. Lokal nach Anleitung oben ablegen; getrackt bleiben nur **README** + `bin/.gitkeep`.
 
 ## Auflösungsreihenfolge (Code)
 

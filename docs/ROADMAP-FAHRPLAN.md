@@ -53,7 +53,7 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 | **H.24** Package-UI | **Später** | Expertenmodus reicht PC; Multi-Package = Inbox-Namespaces |
 | **EXE Scheibe C** (Standalone zum Verteilen) | **Geparkt** (User 2026-11-28) | Eingebettetes Node/Next — warten; A/B reicht Schreibtisch |
 
-**Nächste PC-Arbeit:** (1) Aktuelles Paket **mergen** (Explorer/Ratchet-Badge/F5-Tresor/Tarnmodus/Echo). (2) **F0 Secrets-Audit** (read-only, unten). (3) Live-Schmerz nur mit User-OK. Stealth-**Purge-UI** / Outdoor / Handy = später. Spec **`docs/STEALTH-SLOT-TAG-SPEC.md`**. M4e ≠ Stealth. C1 Gerätewechsel-Backup → `docs/IDEEN-BACKLOG.md`.
+**Nächste PC-Arbeit:** (1) ~~Merge + F0 Audit~~ **Ist** (`1622483`). (2) **Scheibe 1 F0-Härtung** (gitignore/ffmpeg/env) — siehe unten. (3) **Scheibe 2 Stealth-Purge** nur mit geschärfter Spec + User-Go. (4) **EXE C** erst nach 1+2 **und** erneutem Go. Outdoor/Handy = später. Spec **`docs/STEALTH-SLOT-TAG-SPEC.md`**. M4e ≠ Stealth. C1 Gerätewechsel-Backup → `docs/IDEEN-BACKLOG.md`.
 
 **Chat-Modell (Ist, nicht Bug):** Sidebar-Zeile = **Kontakt/Gruppe**, nicht „IOTA-Kanal“. Ein Kontakt mit Label „test iota“ + verknüpfter Telegram-Chat-ID zeigt **Telegram- und IOTA-Zeilen im selben Thread** (Sendepfad **Alle**). Filter: Kopf **IOTA** / **Telegram** / **Funk** blendet Quellen. Untertitel zeigt passende Kanäle (`IOTA · Telegram`). Handbuch Sendepfad-Tabelle.
 
@@ -69,6 +69,14 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 | **F3 Bericht** | Secrets-Ergebnis · Splits Vorher/Nachher · CI grün | kurz, ehrlich | pro Paket |
 
 **Nicht:** Wallet-/H.25a-Freeze anfassen; Mesh-Kern + UI-Split in derselben Woche; Secrets „wegrefactoren“ ohne Go; Big-Bang `chat-view`/`handle-send`.
+
+### G · Drei PC-Scheiben (User 2026-11-28 — kritisch geschärft)
+
+| Scheibe | Urteil | Inhalt (verbessert) |
+|---------|--------|---------------------|
+| **1 F0-Härtung** | **Jetzt / risikoarm** | `.morgendrot-secrets*` + lokale `exports/`-Smoke/ZIPs ignorieren (**README bleibt**); `ffplay`/`ffprobe` aus Tracking; `env/roles/*` Templates OK; `monitor.env` = öffentliche Chain-IDs |
+| **2 Stealth-Abschluss** | **Nach Go, klein** | **Purge-UI:** Button „Von Chain löschen“ → `purge_stealth_entry` (TXB Ist); **Auto-Purge Default aus** (wie Burn-Pref). **Wall-Clock:** Move-`created_at_ms` ohne Contract-Redeploy nicht heilbar — Client bleibt bei Event-`timestampMs` (Ist). **Nicht** versprechen „keine Sekunde im Explorer“: TX-Zeit/Gas-Zahler bleiben sichtbar (§5.1 Spec). Kein Move-Change. |
+| **3 EXE C** | **Geparkt bis Re-Go** | Nicht auto nach 1+2. A/B Portable Ist. C = eingebettetes Node+Frontend + `%APPDATA%\Morgendrot-Messenger\` + **garantiert keine** `.env`/`.morgendrot-secrets*`/`exports/` im Bundle. Plan/Bau erst nach explizitem Go (groß, bricht sonst Stabilität). |
 
 ### C · Geparkt (nach B / nicht jetzt)
 

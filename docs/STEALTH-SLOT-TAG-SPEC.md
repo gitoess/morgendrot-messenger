@@ -141,7 +141,8 @@ purge_stealth_bucket(mailbox, slot_tag, delete_secret)
 
 ## 6. Nicht-Ziele (noch offen / geparkt)
 
-- Purge-UI nach Lesen  
+- Purge-UI nach Lesen (**Scheibe 2**, Roadmap §G — Button zuerst, Auto-Purge Default aus)  
+- „Explorer ohne Sekunden-Spur“ — **nicht** ohne Contract-/Sponsor-Big-Bang; Client nutzt Event-`timestampMs` (Move-`created_at_ms` klebt)  
 - M4e-Schubladen-UX-Feinschliff  
 - Kurier / Linkify / Handy-Feldtest  
 - Pflicht-Sponsoring für jedes Diskret-Send (nur dokumentierte Grenze + später Opt-in)

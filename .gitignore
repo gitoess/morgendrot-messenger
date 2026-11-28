@@ -47,6 +47,8 @@ e2e/.boss-live-review/
 /.morgendrot-vault.package-id
 /.morgendrot-vault.streams-anchor
 /.morgendrot-vault.session-keys.enc
+.morgendrot-secrets
+.morgendrot-secrets.*
 /.morgendrot-roster-pending.json
 /.morgendrot-team-sync-lan-outbox.json
 .env.modus-a-feldtest.backup
@@ -82,9 +84,15 @@ explorer-chain-1000-links.txt
 explorer-chain-1000-result.json
 
 # Optional: große gebündelte ffmpeg-Binaries (Anleitung: tools/ffmpeg/README.md)
+# Nur README + bin/.gitkeep tracken — ffmpeg/ffplay/ffprobe lokal ablegen.
 tools/ffmpeg/bin/ffmpeg
 tools/ffmpeg/bin/ffmpeg.exe
+tools/ffmpeg/bin/ffplay.exe
+tools/ffmpeg/bin/ffprobe.exe
+tools/ffmpeg/bin/ffplay
+tools/ffmpeg/bin/ffprobe
 tools/ffmpeg/bin/*.dll
+tools/ffmpeg/bin/*.exe
 
 # Provision-Export aus der UI (Secrets in .env / config)
 exports/**/.env
@@ -95,6 +103,15 @@ move-test/build/
 
 # Move-Build-Artefakte in Export-Bäumen (groß, reproduzierbar per build)
 exports/**/move-test/build/
+
+# Lokale Smoke-/CDP-/ZIP-Artefakte unter exports/ (README bleibt getrackt)
+exports/_*.mjs
+exports/_*.txt
+exports/_*.err.txt
+exports/*.zip
+exports/*-unzipped/
+exports/W2-*.txt
+exports/block2-handoff-smoke*
 
 # IDE / Editor (lokal)
 .idea/
