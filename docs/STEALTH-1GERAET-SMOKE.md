@@ -32,6 +32,8 @@
 | A sendet Tarnmodus, Digest da | |
 | B sieht Klartext nach Refresh | |
 | Sort: heutige Tarnmodus-Zeile über gestriger Visitenkarte | |
+| Badge „Tarnmodus“ + ⋯ → „Von Chain löschen“ | |
+| Purge: Eintrag weg, Rebate/Digest; Sender **oder** Empfänger; kein Auto-Purge | |
 | Vitest: `stealth-slot-tag`, `stealth-lookahead`, `mailbox-stealth-inbox-rpc` | |
 
 Logbuch: eine Zeile in `docs/TEST-RUN-LOGBOOK.md` nach Live-Lauf.

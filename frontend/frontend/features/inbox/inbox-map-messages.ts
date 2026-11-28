@@ -27,7 +27,7 @@ export type InboxApiRow = {
   nonce?: string
   ts?: number | string
   chainPurgeable?: boolean
-  chainPurgeKind?: 'pairwise' | 'team-broadcast'
+  chainPurgeKind?: 'pairwise' | 'team-broadcast' | 'stealth'
   /** Mailbox-Object-ID, aus der die Zeile kam (für Burn). */
   chainMailboxObjectId?: string
   mailboxObjectId?: string
@@ -111,11 +111,13 @@ export function mapInboxApiRowsToMessages(raw: InboxApiRow[]): Message[] {
         return /^0x[a-f0-9]{64}$/.test(mb) ? mb : undefined
       })(),
       chainPurgeKind:
-        m.chainPurgeKind === 'team-broadcast' || (inboxKey && inboxKey.startsWith('team:'))
-          ? 'team-broadcast'
-          : m.chainPurgeable === true
-            ? 'pairwise'
-            : undefined,
+        m.chainPurgeKind === 'stealth' || (inboxKey && inboxKey.startsWith('stealth:'))
+          ? 'stealth'
+          : m.chainPurgeKind === 'team-broadcast' || (inboxKey && inboxKey.startsWith('team:'))
+            ? 'team-broadcast'
+            : m.chainPurgeable === true
+              ? 'pairwise'
+              : undefined,
     }
   })
   mapped.sort((a, b) => b.timestamp - a.timestamp)

@@ -10,7 +10,10 @@ import {
 } from '@/frontend/lib/contact-mailbox-slots'
 import { resolveContactMailboxObjectId } from '@/frontend/lib/contact-mailbox-routing'
 import { readActiveSendMailboxObjectId } from '@/frontend/lib/my-mailbox-active'
-import { readCachedServerMailboxObjectId } from '@/frontend/lib/my-private-mailbox-store'
+import {
+  readCachedServerMailboxObjectId,
+  readMyPrivateMailboxes,
+} from '@/frontend/lib/my-private-mailbox-store'
 
 function isValidMb(id: string): boolean {
   return /^0x[a-fA-F0-9]{64}$/i.test(id.trim())
@@ -51,8 +54,11 @@ export function resolveOutboundMailboxObjectId(
   }
 
   if (target === 'own') {
+    /** Nur für Empfänger=ich sinnvoll (Move: PrivateMailbox recipient==owner). */
     const activeMb = readActiveSendMailboxObjectId().trim()
     if (isValidMb(activeMb)) return activeMb
+    const firstPrivate = readMyPrivateMailboxes()[0]?.objectId?.trim() ?? ''
+    if (isValidMb(firstPrivate)) return firstPrivate
     const serverMb = readCachedServerMailboxObjectId().trim()
     if (isValidMb(serverMb)) return serverMb
     return undefined

@@ -46,14 +46,14 @@ Umschalter **„Speicher auf der Chain“** erscheint bei **1:1 Privat** und **G
 
 | Typ | Immer im Posteingang? | Aktiv für Senden? | On-chain Mitgliedschaft |
 |-----|----------------------|-------------------|-------------------------|
-| **Server-Shared** (`.env` `MAILBOX_ID`) | **Ja** | Nein (Fallback wenn nichts aktiv) | Alle am gleichen Server-Einsatz |
-| **Team-Mailbox** | Nur wenn **aktiv** | **Ja** | **Nein** — wer die Object-ID hat, kann lesen/schreiben (organisatorisch absichern) |
-| **Private Mailbox** | Nur wenn **aktiv** | **Ja** | Owner = deine Wallet |
-| **Kontakt-Mailbox** (Telefonbuch, M4e) | — | **Gewählter Slot** im Composer | Bis zu vier IDs: Shared / Privat / Team / Puffer |
+| **Server-Shared** (`.env` `MAILBOX_ID`) | **Ja** | Fallback / Tarnmodus | Alle am gleichen Server-Einsatz |
+| **Team-Mailbox** | Alle lokal bekannten | Composer-Slot | **Nein** — wer die Object-ID hat, kann lesen/schreiben |
+| **Private Mailbox (meine)** | Alle lokal angelegten | Composer nur bei Empfänger=**ich** | Owner = deine Wallet; Move `recipient==owner` |
+| **Kontakt-Privat** (Telefonbuch) | — | Composer-Slot | Partner-`PrivateMailbox`-ID (Visitenkarte / manuell) |
 
-**Senden (Persistent):** Dropdown **Ziel-Postfach** (Kontakt-Slot oder „meine aktive“ / Server-Shared) → `resolveOutboundMailboxObjectId`; leerer Slot → Fallback aktiv → Server-`MAILBOX_ID`.
+**Senden (Persistent):** Dropdown → `resolveOutboundMailboxObjectId`. **„Meine Private Mailbox“** nur wenn Empfänger = ich (sonst Move-Abort). Fremd-1:1 → Kontakt-Privat oder Haupt/Event.
 
-**Posteingang-Union:** Server-Shared **immer** + höchstens **eine** aktive Team- oder Private-Mailbox (nicht alle Team-Einträge parallel).
+**Posteingang-Union (Ist):** Server-Shared **immer** + **alle** lokalen Private-/Team-IDs (nicht nur ein „Fokus“). Alter „Sende-Fokus / aktiv“ ist für Lesen obsolet.
 
 ---
 

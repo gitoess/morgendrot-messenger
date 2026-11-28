@@ -346,16 +346,25 @@ export async function tryFetchDirectMailboxInboxViaIota(
       })
     }
 
-    /** Diskret-Empfang: immer Haupt-Mailbox scannen (nicht Privat/Team-Override). */
+    /**
+     * Diskret-Empfang: nur einmal am Hauptpostfach scannen.
+     * Multi-Mailbox-Fetch würde sonst dieselbe Stealth-Zeile je Privat-Mailbox erneut anhängen
+     * (Merge fängt vieles — nicht alles, z. B. Opti-Geschwister).
+     */
     try {
-      const stealthMailboxId = snap.mailboxId.trim() || mailboxObjectId
-      const stealthRows = await fetchStealthLookaheadInboxRows({
-        client,
-        mailboxObjectId: stealthMailboxId,
-        myAddress: my,
-      })
-      for (const s of stealthRows) {
-        sortable.push({ sortTs: s.sortTs, row: s.row })
+      const stealthMailboxId = (snap.mailboxId.trim() || mailboxObjectId).trim()
+      const scanningHaupt =
+        stealthMailboxId.length > 0 &&
+        mailboxObjectId.trim().toLowerCase() === stealthMailboxId.toLowerCase()
+      if (scanningHaupt) {
+        const stealthRows = await fetchStealthLookaheadInboxRows({
+          client,
+          mailboxObjectId: stealthMailboxId,
+          myAddress: my,
+        })
+        for (const s of stealthRows) {
+          sortable.push({ sortTs: s.sortTs, row: s.row })
+        }
       }
     } catch {
       /* Lookahead optional — normaler Inbox bleibt */

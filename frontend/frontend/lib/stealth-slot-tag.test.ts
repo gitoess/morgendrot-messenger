@@ -12,6 +12,7 @@ import {
   encodeEpochU64Be,
   lookaheadStealthEpochs,
   stealthEpochHourUtc,
+  stealthSlotTagFromHex,
   stealthSlotTagToHex,
 } from '@/frontend/lib/stealth-slot-tag'
 
@@ -88,5 +89,12 @@ describe('stealth-slot-tag', () => {
     msg.set(te.encode(STEALTH_DELETE_DOMAIN), secret.length)
     expect(stealthSlotTagToHex(del)).toBe(stealthSlotTagToHex(blake2b(msg, { dkLen: 32 })))
     expect(stealthSlotTagToHex(del)).not.toBe(deriveStealthSlotTagHex(secret, 0))
+  })
+
+  it('stealthSlotTagFromHex roundtrip', () => {
+    const tag = deriveStealthSlotTag(secret, 2)
+    const hex = stealthSlotTagToHex(tag)
+    expect(stealthSlotTagToHex(stealthSlotTagFromHex(hex))).toBe(hex)
+    expect(stealthSlotTagToHex(stealthSlotTagFromHex(`0x${hex}`))).toBe(hex)
   })
 })

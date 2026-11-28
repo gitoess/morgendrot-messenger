@@ -43,8 +43,8 @@ export interface Message {
   chainMailboxObjectId?: string
   /** Optional: IOTA-TX-Digest (Tangle-Inventar, API oder Manifest). */
   chainTxDigest?: string
-  /** pairwise = 1:1 MsgKey; team-broadcast = TeamPlainBroadcastKey */
-  chainPurgeKind?: 'pairwise' | 'team-broadcast'
+  /** pairwise = 1:1 MsgKey; team-broadcast = TeamPlainBroadcastKey; stealth = slot_tag Entry */
+  chainPurgeKind?: 'pairwise' | 'team-broadcast' | 'stealth'
   /** Wire hatte [[MORG_PINNWAND_V1]] — bleibt gesetzt, auch wenn UI-Marker entfernt wird. */
   pinnwandPost?: boolean
   /** Ausgehende Telegram-Broadcasts: alle tg:-Empfänger einer zusammengeführten Zeile. */

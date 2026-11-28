@@ -1088,6 +1088,7 @@ export function ChatViewSendPanel(p: ChatViewSendPanelProps) {
               <div className="mt-2">
                 <ChatViewContactSendMailboxSelect
                   recipientWallet={composerIota}
+                  myAddress={myAddress}
                   contactDirectory={contactDirectory ?? {}}
                   serverMailboxId={(() => {
                     const fromApi = (apiStatus?.mailboxId ?? '').trim()

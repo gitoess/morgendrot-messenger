@@ -22,3 +22,12 @@ export function deriveStealthLookaheadSlotTags(
 export function stealthInboxKey(slotTagHex: string, entryId: bigint | number | string): string {
   return `stealth:${slotTagHex}:${String(entryId)}`
 }
+
+/** `stealth:<64hex>:<entryId>` → Teile; sonst null. */
+export function parseStealthInboxKey(
+  key: string
+): { slotTagHex: string; entryId: string } | null {
+  const m = /^stealth:([0-9a-fA-F]{64}):(.+)$/.exec(key.trim())
+  if (!m) return null
+  return { slotTagHex: m[1]!.toLowerCase(), entryId: m[2]! }
+}

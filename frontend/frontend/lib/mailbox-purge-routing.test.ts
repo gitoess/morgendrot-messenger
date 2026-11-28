@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  isStealthInboxMessage,
   isTeamBroadcastInboxMessage,
   resolveMailboxPurgeTarget,
   teamBroadcastPurgeHint,
@@ -9,6 +10,7 @@ import type { Message } from '@/frontend/lib/types'
 const ME = '0x' + 'aa'.repeat(32)
 const PEER = '0x' + 'bb'.repeat(32)
 const TEAM_MB = '0x' + 'cc'.repeat(32)
+const SLOT = 'ab'.repeat(32)
 
 describe('mailbox-purge-routing', () => {
   it('erkennt Team-Broadcast an inboxKey', () => {
@@ -63,5 +65,28 @@ describe('mailbox-purge-routing', () => {
       chainPurgeable: true,
     }
     expect(teamBroadcastPurgeHint(msg, ME)).toContain('TTL')
+  })
+
+  it('stealth aus inboxKey / chainPurgeKind', () => {
+    const msg: Message = {
+      id: `stealth:${SLOT}:9`,
+      from: PEER,
+      recipient: ME,
+      content: 'tarn',
+      timestamp: 1,
+      chainPurgeKind: 'stealth',
+      chainNonce: '9',
+      chainPurgeable: true,
+      chainMailboxObjectId: TEAM_MB,
+    }
+    expect(isStealthInboxMessage(msg)).toBe(true)
+    const t = resolveMailboxPurgeTarget(msg, ME)
+    expect(t?.kind).toBe('stealth')
+    if (t?.kind === 'stealth') {
+      expect(t.slotTagHex).toBe(SLOT)
+      expect(t.entryId).toBe('9')
+      expect(t.peerAddress).toBe(PEER)
+      expect(t.mailboxObjectId).toBe(TEAM_MB)
+    }
   })
 })

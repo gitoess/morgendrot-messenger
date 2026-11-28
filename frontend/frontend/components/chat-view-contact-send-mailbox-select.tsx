@@ -5,7 +5,8 @@ import type { ContactMeshEntryClient } from '@/frontend/lib/api'
 import {
   type ContactSendMailboxTarget,
   buildSendMailboxTargetOptions,
-  firstNonEventSendTarget,
+  filterComposerSendMailboxOptions,
+  preferComposerSendMailboxTarget,
   readContactSendMailboxTarget,
   writeContactSendMailboxTarget,
 } from '@/frontend/lib/contact-mailbox-slots'
@@ -13,9 +14,15 @@ import { maskWalletAddress } from '@/frontend/lib/contact-phonebook-format'
 import { resolveOutboundMailboxObjectId } from '@/frontend/lib/outbound-mailbox-routing'
 import { composerMailboxIdForSendTarget } from '@/frontend/lib/sync-composer-mailbox-from-target'
 import { useInboxBurnOnRead } from '@/frontend/hooks/use-inbox-burn-on-read'
+import {
+  DISKRET_SEND_CHANGED_EVENT,
+  readDiskretSendEnabled,
+} from '@/frontend/lib/diskret-send-pref'
 
 export type ChatViewContactSendMailboxSelectProps = {
   recipientWallet: string
+  /** Eigene Wallet — steuert, ob „Meine Private Mailbox“ sichtbar ist. */
+  myAddress?: string
   contactDirectory: Record<string, ContactMeshEntryClient>
   serverMailboxId?: string
   className?: string
@@ -29,14 +36,38 @@ function readInitialTarget(wallet: string): ContactSendMailboxTarget {
 }
 
 export function ChatViewContactSendMailboxSelect(p: ChatViewContactSendMailboxSelectProps) {
-  const { recipientWallet, contactDirectory, serverMailboxId, className, onTargetChange } = p
+  const { recipientWallet, myAddress, contactDirectory, serverMailboxId, className, onTargetChange } =
+    p
   const { burnOnReadEnabled } = useInboxBurnOnRead()
+  const [diskretEnabled, setDiskretEnabled] = useState(false)
   const wallet = recipientWallet.trim().toLowerCase()
+  const me = (myAddress ?? '').trim().toLowerCase()
+  const recipientIsSelf = Boolean(me && wallet && me === wallet)
   const entry = /^0x[a-f0-9]{64}$/.test(wallet) ? contactDirectory[wallet] : undefined
 
-  const options = useMemo(
+  useEffect(() => {
+    const sync = () => setDiskretEnabled(readDiskretSendEnabled())
+    sync()
+    window.addEventListener(DISKRET_SEND_CHANGED_EVENT, sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener(DISKRET_SEND_CHANGED_EVENT, sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [])
+
+  const allOptions = useMemo(
     () => buildSendMailboxTargetOptions(entry, serverMailboxId, wallet),
     [entry, serverMailboxId, wallet]
+  )
+  const options = useMemo(
+    () =>
+      filterComposerSendMailboxOptions(allOptions, {
+        burnOnRead: burnOnReadEnabled,
+        diskret: diskretEnabled,
+        recipientIsSelf,
+      }),
+    [allOptions, burnOnReadEnabled, diskretEnabled, recipientIsSelf]
   )
 
   const [value, setValue] = useState<ContactSendMailboxTarget>(() => readInitialTarget(wallet))
@@ -46,7 +77,7 @@ export function ChatViewContactSendMailboxSelect(p: ChatViewContactSendMailboxSe
   }, [wallet])
 
   const applyTarget = (target: ContactSendMailboxTarget) => {
-    if (burnOnReadEnabled && target === 'event') return
+    if (!options.some((o) => o.value === target)) return
     if (!/^0x[a-f0-9]{64}$/.test(wallet)) return
     writeContactSendMailboxTarget(wallet, target)
     setValue(target)
@@ -59,12 +90,14 @@ export function ChatViewContactSendMailboxSelect(p: ChatViewContactSendMailboxSe
     onTargetChange?.(target, resolved)
   }
 
+  /** Ungültiges Ziel (Event bei Tarnmodus/Burn) → logisches Default. */
   useEffect(() => {
-    if (!burnOnReadEnabled) return
     if (!/^0x[a-f0-9]{64}$/.test(wallet) || options.length === 0) return
-    if (value !== 'event') return
-    const next = firstNonEventSendTarget(options)
-    if (!next) return
+    const next = preferComposerSendMailboxTarget(options, value, {
+      burnOnRead: burnOnReadEnabled,
+      diskret: diskretEnabled,
+    })
+    if (next === value) return
     writeContactSendMailboxTarget(wallet, next)
     setValue(next)
     const resolved = composerMailboxIdForSendTarget({
@@ -76,6 +109,8 @@ export function ChatViewContactSendMailboxSelect(p: ChatViewContactSendMailboxSe
     onTargetChange?.(next, resolved)
   }, [
     burnOnReadEnabled,
+    diskretEnabled,
+    recipientIsSelf,
     wallet,
     value,
     options,
@@ -84,43 +119,71 @@ export function ChatViewContactSendMailboxSelect(p: ChatViewContactSendMailboxSe
     onTargetChange,
   ])
 
-  if (!/^0x[a-f0-9]{64}$/.test(wallet) || options.length === 0) return null
+  if (!/^0x[a-f0-9]{64}$/.test(wallet)) return null
+
+  if (options.length === 0) {
+    return (
+      <div className={className}>
+        <p className="text-[10px] text-amber-700 dark:text-amber-300">
+          {diskretEnabled
+            ? 'Tarnmodus braucht das Hauptpostfach (MAILBOX_ID) — in den Ketten-IDs prüfen.'
+            : 'Kein gültiges Speicher-Ziel verfügbar.'}
+        </p>
+      </div>
+    )
+  }
 
   const resolvedMb = resolveOutboundMailboxObjectId(contactDirectory, wallet, value)
+  const selectLocked = diskretEnabled && options.length === 1
 
   return (
     <div className={className}>
       <label className="mb-1 block text-xs font-medium text-muted-foreground">
         Speicher auf der Chain
         <span className="mt-0.5 block font-normal text-[10px] text-muted-foreground/90">
-          Event = flüchtig · Hauptpostfach = Deployment-Shared · Privat/Team/Zwischenlager =
-          Kontakt-Slots (Ordnung, nicht Tarnmodus)
+          Event = flüchtig · Haupt = Shared · Kontakt-Privat = dessen PrivateMailbox (Visitenkarte /
+          Telefonbuch) · „Meine“ nur bei Empfänger=ich
         </span>
       </label>
       <select
         value={value}
+        disabled={selectLocked}
         onChange={(e) => applyTarget(e.target.value as ContactSendMailboxTarget)}
-        className="w-full rounded-lg border border-border bg-input px-3 py-2.5 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+        className="w-full rounded-lg border border-border bg-input px-3 py-2.5 text-xs text-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-80"
       >
         {options.map((o) => (
-          <option key={o.value} value={o.value} disabled={burnOnReadEnabled && o.value === 'event'}>
-            {o.value === 'event'
-              ? burnOnReadEnabled
-                ? 'Nur Wallet-Adresse (Event — nicht burnbar)'
-                : o.label
-              : o.label}
+          <option key={o.value} value={o.value}>
+            {o.label}
           </option>
         ))}
       </select>
-      {burnOnReadEnabled ? (
+      {diskretEnabled ? (
+        <p className="mt-1 text-[10px] text-violet-800 dark:text-violet-200">
+          Tarnmodus: immer Hauptpostfach + slot_tag (Event/Privat/Team ausgeblendet). Absender-Gas
+          bleibt im Explorer sichtbar.
+        </p>
+      ) : burnOnReadEnabled ? (
         <p className="mt-1 text-[10px] text-amber-800 dark:text-amber-200">
-          Burn-on-read aktiv: Sendung geht in eine Mailbox (burnbar). Events bleiben im Explorer als
-          Historie und sind nicht löschbar.
+          Burn-on-read: nur Mailbox-Ziele (Event ausgeblendet — nicht löschbar).
         </p>
       ) : value === 'event' ? (
         <p className="mt-1 text-[10px] text-muted-foreground">
-          Flüchtig — schneller Event auf der Chain, kein Eintrag im Postfach-Objekt (nicht
-          burnbar).
+          Flüchtig — Event auf der Chain, kein Mailbox-Eintrag (nicht burnbar).
+        </p>
+      ) : value === 'private' ? (
+        resolvedMb ? (
+          <p className="mt-1 text-[10px] text-muted-foreground">
+            Schreibt in die <strong>Private Mailbox des Kontakts</strong> (Telefonbuch / Visitenkarte)
+            — nicht in deine eigene.
+          </p>
+        ) : (
+          <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-300">
+            Kontakt-Privat fehlt — Visitenkarte übernehmen oder Telefonbuch → Erweitert.
+          </p>
+        )
+      ) : value === 'own' ? (
+        <p className="mt-1 text-[10px] text-muted-foreground">
+          Notiz an dich: deine PrivateMailbox (Move: Empfänger = Owner).
         </p>
       ) : resolvedMb ? (
         <p className="mt-1 font-mono text-[10px] text-muted-foreground" title={resolvedMb}>
@@ -128,8 +191,7 @@ export function ChatViewContactSendMailboxSelect(p: ChatViewContactSendMailboxSe
         </p>
       ) : (
         <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-300">
-          Gewähltes Postfach noch leer — ID im Telefonbuch (Kontakt → Erweitert · Postfach) eintragen oder
-          Team/Privat unter Meine Mailboxen anlegen.
+          Gewähltes Postfach noch leer — ID im Telefonbuch oder unter Meine Mailboxen setzen.
         </p>
       )}
     </div>

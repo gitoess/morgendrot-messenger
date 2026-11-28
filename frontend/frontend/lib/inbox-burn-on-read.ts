@@ -33,4 +33,4 @@ export const BURN_ON_READ_CONFIRM =
 
 /** Kurzer UI-Hinweis wenn Burn an, aber die Zeile ein Event ist. */
 export const BURN_EVENT_NOT_PURGEABLE_HINT =
-  'Burn-on-read: Event-Pfad — nur lokal ausblendbar. Explorer behält die TX-Historie; speichere künftig in die Mailbox.'
+  'Burn-on-read: diese Zeile ist ein Event — nicht löschbar (nur lokal ausblenden). In den Sendeoptionen ist Event bei aktivem Burn ausgeblendet; künftig Mailbox wählen.'

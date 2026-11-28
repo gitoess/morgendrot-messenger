@@ -76,6 +76,15 @@ export function stealthSlotTagToHex(tag: Uint8Array): string {
   return hex
 }
 
+/** 32-Byte-Tag aus Hex (mit/ohne `0x`). */
+export function stealthSlotTagFromHex(hex: string): Uint8Array {
+  const h = hex.trim().replace(/^0x/i, '').toLowerCase()
+  if (!/^[0-9a-f]{64}$/.test(h)) throw new Error('stealth slotTagHex muss 64 Hex-Zeichen sein')
+  const out = new Uint8Array(32)
+  for (let i = 0; i < 32; i++) out[i] = parseInt(h.slice(i * 2, i * 2 + 2), 16)
+  return out
+}
+
 export function deriveStealthSlotTagHex(sharedSecret: Uint8Array, epoch: number | bigint): string {
   return stealthSlotTagToHex(deriveStealthSlotTag(sharedSecret, epoch))
 }

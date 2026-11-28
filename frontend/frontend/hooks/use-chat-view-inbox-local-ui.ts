@@ -10,6 +10,11 @@ import type { ApiStatus, ContactMeshEntryClient } from '@/frontend/lib/api'
 import { inboxSourceFilterReadAllowed } from '@/frontend/lib/messenger-capability-gates'
 import { formatBurnSuccessUserMessage } from '@/frontend/lib/burn-success-message'
 import { purgeMailboxMessageHybrid, teamBroadcastPurgeHint } from '@/frontend/lib/purge-message-hybrid'
+import {
+  collectInboxPurgeLocalSiblingIds,
+  toLocalKeptAfterChainPurge,
+} from '@/frontend/lib/inbox-purge-local-siblings'
+import { BURN_ON_READ_CONFIRM } from '@/frontend/lib/inbox-burn-on-read'
 import { contactDisplayLabel } from '@/frontend/lib/contact-display'
 import type { InboxOverviewCategory } from '@/frontend/lib/inbox-overview-filter'
 import {
@@ -700,13 +705,28 @@ export function useChatViewInboxLocalUi(p: UseChatViewInboxLocalUiParams) {
         setTimeout(() => setStatus('idle'), 8000)
         return
       }
+      const isStealth = msg.chainPurgeKind === 'stealth' || msg.id.startsWith('stealth:')
+      if (
+        !window.confirm(
+          isStealth
+            ? 'Tarnmodus-Eintrag on-chain löschen?\n\nSender und Empfänger können das. Storage-Rebate; Send-TX bleibt im Explorer.'
+            : BURN_ON_READ_CONFIRM
+        )
+      ) {
+        return
+      }
+      /** Zweiter Dialog: lokal behalten (optional). Abbrechen = auch aus der Liste. Purge läuft in beiden Fällen. */
+      const keepLocal = window.confirm(
+        'Kopie im Posteingang behalten?\n\nOK = ja (nur lokal, nicht mehr burnbar)\nAbbrechen = nein, auch aus der Liste entfernen'
+      )
       setSending(true)
       try {
         const r = await purgeMailboxMessageHybrid(msg, { backendReachable: true })
         if (r.ok) {
+          const siblingIds = collectInboxPurgeLocalSiblingIds(msg, messages)
           setHiddenInboxIds((prev) => {
             const n = new Set(prev)
-            n.add(msg.id)
+            for (const id of siblingIds) n.add(id)
             try {
               sessionStorage.setItem(INBOX_HIDDEN_IDS_LS, JSON.stringify([...n]))
             } catch {
@@ -714,14 +734,22 @@ export function useChatViewInboxLocalUi(p: UseChatViewInboxLocalUiParams) {
             }
             return n
           })
-          setMessages((prev) => prev.filter((m) => m.id !== msg.id))
+          if (keepLocal) {
+            const kept = toLocalKeptAfterChainPurge(msg)
+            setMessages((prev) => {
+              const without = prev.filter((m) => !siblingIds.includes(m.id))
+              return [kept, ...without]
+            })
+          } else {
+            setMessages((prev) => prev.filter((m) => !siblingIds.includes(m.id)))
+          }
           setStatus('success')
           setStatusMsg(
-            r.message ||
+            (r.message ||
               formatBurnSuccessUserMessage({
                 baseMessage: 'Nachricht geburnt (Storage-Rebate).',
                 storageRebateMist: r.storageRebate,
-              })
+              })) + (keepLocal ? ' Lokale Kopie behalten.' : '')
           )
           void loadMessages('reset', undefined, { silent: true })
         } else {
@@ -734,7 +762,7 @@ export function useChatViewInboxLocalUi(p: UseChatViewInboxLocalUiParams) {
         setTimeout(() => setStatus('idle'), 6000)
       }
     },
-    [loadMessages, myAddress, setMessages, setSending, setStatus, setStatusMsg]
+    [loadMessages, messages, myAddress, setMessages, setSending, setStatus, setStatusMsg]
   )
 
   const toggleProtokollMark = useCallback((id: string) => {

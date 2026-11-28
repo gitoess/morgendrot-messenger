@@ -108,7 +108,8 @@ purge_stealth_bucket(mailbox, slot_tag, delete_secret)
 1. Kennt `SharedSecret` + vereinbarte Epoch-Regel.  
 2. Berechnet `slot_tag` für `epoch ∈ [now−W, now+W]` (kleines Fenster, z. B. W=2…24).  
 3. Liest Treffer-**Buckets** aus Haupt-Mailbox und alle `entries` darin.  
-4. Nach Lesen: optional `purge_stealth_entry` / Bucket-Purge (Burn-ähnlich) — Produktregel später; Default-Empfehlung: **nach Lesen purge** für Stealth-Charakter.
+4. Nach Lesen: **optional manuell** ⋯ → „Von Chain löschen“ → `purge_stealth_entry` (Storage-Rebate). **Sender und Empfänger** (gemeinsames `delete_secret`). **Kein Auto-Purge**. Optional Dialog: **Kopie lokal behalten**.  
+   Hinweis: `storageRebate` erscheint auch bei **Store**-TXs (Objekt-Versionierung) — kein Beweis für Event-Purge. Reine Events sind **nicht** löschbar.
 
 **Risiken:** Polling/Akku, Uhr-Drift, Gas beim Purge, Explorer-Heuristiken (Traffic-Muster bleiben).
 
@@ -124,7 +125,7 @@ purge_stealth_bucket(mailbox, slot_tag, delete_secret)
 | Default | **aus** |
 | Override | Experte darf Mailbox-ID weiter manuell setzen; Diskret ohne Shared Secret → blocken mit klarer Meldung |
 | Inbox | Alle Bucket-Entries wie Enc-Mails; Badge „diskret“ optional |
-| M4e-Dropdown | Unverändert; Diskret ≠ Zwischenlager |
+| M4e-Dropdown | Bei Tarnmodus: **nur Hauptpostfach** (Event/Privat/Team/Meine ausgeblendet) — Send-Pfad ignoriert sowieso andere Ziele |
 
 ### 5.1 Sender-Adresse / Gas (Ehrlichkeit)
 
@@ -141,8 +142,8 @@ purge_stealth_bucket(mailbox, slot_tag, delete_secret)
 
 ## 6. Nicht-Ziele (noch offen / geparkt)
 
-- Purge-UI nach Lesen (**Scheibe 2**, Roadmap §G — Button zuerst, Auto-Purge Default aus)  
-- „Explorer ohne Sekunden-Spur“ — **nicht** ohne Contract-/Sponsor-Big-Bang; Client nutzt Event-`timestampMs` (Move-`created_at_ms` klebt)  
+- ~~Purge-UI~~ **Ist** — Button „Von Chain löschen“ → `purge_stealth_entry`; Auto-Purge weiter aus  
+- Wall-Clock / „Explorer ohne Sekunden-Spur“ — **gestrichen** (TX-Zeit bleibt; Move-`created_at_ms` klebt)  
 - M4e-Schubladen-UX-Feinschliff  
 - Kurier / Linkify / Handy-Feldtest  
 - Pflicht-Sponsoring für jedes Diskret-Send (nur dokumentierte Grenze + später Opt-in)
@@ -156,7 +157,7 @@ purge_stealth_bucket(mailbox, slot_tag, delete_secret)
 3. ~~Move-MVP Source + Upgrade~~ **Ist** — Call-Package `0xa3e70f…`; TXB `mailbox-stealth-txb.ts`.  
 4. ~~Client Opt-in „Tarnmodus“ (Composer)~~ **Ist** — Pref Default aus; Plus-Menü + Toggle; Direct-Submit.  
 5. ~~Lookahead-Empfang~~ **Ist** — DOF-Scan + Event-`timestampMs` für Sort (Move-`created_at_ms` unzuverlässig). Smoke: `docs/STEALTH-1GERAET-SMOKE.md`.  
-6. Optional später: Sponsor/Relayer-Pfad für „Diskret + fremder Gas-Zahler“; Purge nach Lesen.
+6. Optional später: Sponsor/Relayer-Pfad für „Diskret + fremder Gas-Zahler“.
 
 ### Call-Package vs. Stamm (Upgrade)
 

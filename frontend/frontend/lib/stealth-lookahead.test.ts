@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { blake2b } from '@noble/hashes/blake2b'
 import {
   deriveStealthLookaheadSlotTags,
+  parseStealthInboxKey,
   stealthInboxKey,
   STEALTH_LOOKAHEAD_WINDOW_DEFAULT,
 } from '@/frontend/lib/stealth-lookahead'
@@ -39,5 +40,11 @@ describe('stealth-lookahead', () => {
 
   it('stealthInboxKey stabil', () => {
     expect(stealthInboxKey('abcd', 3n)).toBe('stealth:abcd:3')
+  })
+
+  it('parseStealthInboxKey', () => {
+    const tag = 'ab'.repeat(32)
+    expect(parseStealthInboxKey(`stealth:${tag}:7`)).toEqual({ slotTagHex: tag, entryId: '7' })
+    expect(parseStealthInboxKey('mb:x')).toBeNull()
   })
 })

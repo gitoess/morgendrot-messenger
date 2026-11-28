@@ -156,6 +156,12 @@ export function mergeMessageByDedup(prev: Message[], msg: Message): Message[] {
     chainMailboxObjectId: msg.chainMailboxObjectId || cur.chainMailboxObjectId,
     chainNonce: msg.chainNonce || cur.chainNonce,
     chainPurgeable: msg.chainPurgeable === true || cur.chainPurgeable === true ? true : msg.chainPurgeable ?? cur.chainPurgeable,
+    chainPurgeKind:
+      msg.chainPurgeKind === 'stealth' || cur.chainPurgeKind === 'stealth'
+        ? 'stealth'
+        : msg.chainPurgeKind === 'team-broadcast' || cur.chainPurgeKind === 'team-broadcast'
+          ? 'team-broadcast'
+          : msg.chainPurgeKind || cur.chainPurgeKind,
   }
   if (
     merged.source === 'telegram' &&

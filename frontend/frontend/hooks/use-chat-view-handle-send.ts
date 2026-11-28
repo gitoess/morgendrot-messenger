@@ -1505,20 +1505,23 @@ export function useChatViewHandleSend(p: UseChatViewSendFlowParams) {
             plaintext: preview,
           })
         }
-        const dmOpt = buildPrivateDmOptimisticInboxRow({
-          myAddress,
-          recipient: to,
-          text: preview,
-          encrypted: lastOk.mailboxCapture?.encrypted ?? encrypted,
-          messageNonceU64: nonceU64,
-          mailboxPersisted: messagingPersistenceMode === 'mailbox',
-          chainTxDigest: lastOk.mailboxCapture?.txDigest,
-          chainMailboxObjectId: composerMailboxObjectId || undefined,
-          innerEnc:
-            encrypted && readRatchetExperimentEnabled() ? 'ratchet_v3' : undefined,
-        })
-        if (dmOpt) {
-          setMessages((prev) => applyGroupOptimisticInboxMerge(prev, [dmOpt]))
+        /** Tarnmodus: kein Optimistic — sonst Doppelzeile (Opti ≠ stealth:entryId) und „Kopie“ nach Purge. */
+        if (!readDiskretSendEnabled()) {
+          const dmOpt = buildPrivateDmOptimisticInboxRow({
+            myAddress,
+            recipient: to,
+            text: preview,
+            encrypted: lastOk.mailboxCapture?.encrypted ?? encrypted,
+            messageNonceU64: nonceU64,
+            mailboxPersisted: messagingPersistenceMode === 'mailbox',
+            chainTxDigest: lastOk.mailboxCapture?.txDigest,
+            chainMailboxObjectId: composerMailboxObjectId || undefined,
+            innerEnc:
+              encrypted && readRatchetExperimentEnabled() ? 'ratchet_v3' : undefined,
+          })
+          if (dmOpt) {
+            setMessages((prev) => applyGroupOptimisticInboxMerge(prev, [dmOpt]))
+          }
         }
       }
 

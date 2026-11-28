@@ -27,10 +27,17 @@ const LS_SEND_SLOT = 'morgendrot.contactSendMailboxSlot.v1'
 const LS_SLOT_OVERRIDE = 'morgendrot.contactMailboxSlotsByWallet.v1'
 
 export const CONTACT_MAILBOX_SLOT_LABELS: Record<ContactMailboxSlotId, string> = {
-  shared: 'Einsatz-Mailbox (geteilt)',
-  private: 'Private Mailbox-ID',
-  team: 'Team-Mailbox',
-  buffer: 'Zwischenlager-Mailbox',
+  shared: 'Einsatz-Mailbox des Kontakts (geteilt)',
+  /** Partner-`PrivateMailbox` aus Telefonbuch — nicht „meine“. */
+  private: 'Private Mailbox des Kontakts',
+  team: 'Team-Mailbox des Kontakts',
+  buffer: 'Zwischenlager des Kontakts',
+}
+
+export type SendMailboxTargetOption = {
+  value: ContactSendMailboxTarget
+  label: string
+  objectId?: string
 }
 
 export function normalizeMailboxObjectId(id: string): string | undefined {
@@ -219,6 +226,44 @@ export function firstNonEventSendTarget(
   return hit ? hit.value : null
 }
 
+/**
+ * Composer-Sicht: nur logisch gültige Speicher-Ziele.
+ * - Tarnmodus → nur Hauptpostfach (Move speichert immer Shared/`MAILBOX_ID` + slot_tag)
+ * - Burn-on-read → kein Event (nicht purgebar)
+ * - „Meine“ (`own`) nur bei Empfänger = ich: Move `PrivateMailbox` verlangt recipient==owner
+ */
+export function filterComposerSendMailboxOptions(
+  options: SendMailboxTargetOption[],
+  flags: { burnOnRead?: boolean; diskret?: boolean; recipientIsSelf?: boolean }
+): SendMailboxTargetOption[] {
+  let out = options
+  if (flags.diskret) {
+    return out.filter((o) => o.value === 'server')
+  }
+  if (flags.burnOnRead) {
+    out = out.filter((o) => o.value !== 'event')
+  }
+  if (!flags.recipientIsSelf) {
+    out = out.filter((o) => o.value !== 'own')
+  }
+  return out
+}
+
+/** Aktuelles Ziel behalten wenn erlaubt, sonst sinnvollstes Default. */
+export function preferComposerSendMailboxTarget(
+  options: SendMailboxTargetOption[],
+  current: ContactSendMailboxTarget,
+  flags?: { burnOnRead?: boolean; diskret?: boolean }
+): ContactSendMailboxTarget {
+  const allowed = new Set(options.map((o) => o.value))
+  if (allowed.has(current)) return current
+  if (flags?.diskret && allowed.has('server')) return 'server'
+  if (allowed.has('server')) return 'server'
+  const nonEvent = firstNonEventSendTarget(options)
+  if (nonEvent) return nonEvent
+  return options[0]?.value ?? 'event'
+}
+
 function resolveHauptpostfachObjectId(explicit?: string): string {
   const a = (explicit ?? '').trim()
   if (HEX_64.test(a.toLowerCase())) return a.toLowerCase()
@@ -233,14 +278,23 @@ export function buildSendMailboxTargetOptions(
   entry: ContactMeshEntryClient | undefined,
   serverMailboxId?: string,
   wallet?: string
-): { value: ContactSendMailboxTarget; label: string; objectId?: string }[] {
+): SendMailboxTargetOption[] {
   const slots = resolveContactMailboxSlots(wallet, entry)
-  const opts: { value: ContactSendMailboxTarget; label: string; objectId?: string }[] = [
+  const opts: SendMailboxTargetOption[] = [
     {
       value: 'event',
-      label: 'Nur Wallet-Adresse (Event — oft unsichtbar im Postfach)',
+      label: 'Nur Wallet-Adresse (Event — flüchtig, nicht löschbar)',
     },
   ]
+  const srv = resolveHauptpostfachObjectId(serverMailboxId)
+  if (srv) {
+    /** Früh in der Liste: Deployment-Hauptpostfach (Tarnmodus / Alltag Shared). */
+    opts.push({
+      value: 'server',
+      label: `Hauptpostfach (Shared / Deployment) · ${srv.slice(0, 10)}…`,
+      objectId: srv,
+    })
+  }
   for (const id of CONTACT_MAILBOX_SLOT_IDS) {
     const oid = slots[id]
     if (!oid) continue
@@ -252,17 +306,9 @@ export function buildSendMailboxTargetOptions(
   }
   opts.push({
     value: 'own',
-    label: 'Eigene Mailbox (nur wenn Sende-Fokus gesetzt, sonst Haupt)',
+    /** Nur sinnvoll bei Empfänger=ich (Filter entfernt es sonst). */
+    label: 'Meine Private Mailbox (Notiz an mich)',
   })
-  const srv = resolveHauptpostfachObjectId(serverMailboxId)
-  if (srv) {
-    /** Immer wählbar: Deployment-Hauptpostfach (Tarnmodus / Alltag Shared). */
-    opts.push({
-      value: 'server',
-      label: `Hauptpostfach (Messenger/Shared) · ${srv.slice(0, 10)}…`,
-      objectId: srv,
-    })
-  }
   return opts
 }
 

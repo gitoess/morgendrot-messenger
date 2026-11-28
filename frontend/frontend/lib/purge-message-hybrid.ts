@@ -20,6 +20,10 @@ import {
   formatBurnSuccessUserMessage,
   storageRebateMistFromGasSummary,
 } from '@/frontend/lib/burn-success-message'
+import {
+  canTryDirectPurgeStealthSubmit,
+  tryPurgeStealthEntryViaDirectIota,
+} from '@/frontend/lib/direct-iota-purge-stealth'
 
 export type PurgeMailboxMessageHybridResult = {
   ok: boolean
@@ -46,6 +50,45 @@ function burnOkMessage(base: string, gasSummary: unknown, digest?: string): {
 }
 
 export { resolveMailboxPurgeTarget, teamBroadcastPurgeHint }
+
+async function purgeStealthHybrid(
+  target: Extract<MailboxPurgeTarget, { kind: 'stealth' }>
+): Promise<PurgeMailboxMessageHybridResult> {
+  if (!canTryDirectPurgeStealthSubmit()) {
+    return {
+      ok: false,
+      error: 'Tarnmodus-Purge braucht Direkt-RPC + Session-Signer (kein API-Relay).',
+    }
+  }
+  const direct = await tryPurgeStealthEntryViaDirectIota({
+    mailboxObjectId: target.mailboxObjectId,
+    slotTagHex: target.slotTagHex,
+    entryId: target.entryId,
+    peerAddress: target.peerAddress,
+  })
+  if (direct.ok) {
+    recordMsgBurnActivity({
+      digest: direct.digest,
+      peer: target.peerAddress,
+      mailboxObjectId: target.mailboxObjectId,
+      nonce: target.entryId,
+      plaintext: false,
+    })
+    const okMsg = burnOkMessage(
+      'Tarnmodus-Eintrag gelöscht (Direkt-RPC).',
+      direct.gasSummary,
+      direct.digest
+    )
+    return {
+      ok: true,
+      path: 'direct',
+      digest: okMsg.digest,
+      storageRebate: okMsg.storageRebate,
+      message: okMsg.message,
+    }
+  }
+  return { ok: false, path: 'direct', error: direct.error }
+}
 
 function isUnknownMessengerCommandError(err: string | undefined): boolean {
   return /unbekannter befehl/i.test(String(err ?? ''))
@@ -263,6 +306,11 @@ export async function purgeMailboxMessageHybrid(
   if (target.kind === 'pairwise') {
     const override = (opts?.mailboxObjectId || msg.chainMailboxObjectId || '').trim()
     if (override) target.mailboxObjectId = override.toLowerCase()
+  }
+  if (target.kind === 'stealth') {
+    const override = (opts?.mailboxObjectId || msg.chainMailboxObjectId || '').trim()
+    if (override) target.mailboxObjectId = override.toLowerCase()
+    return purgeStealthHybrid(target)
   }
   const allowApiRelay = canUseMessengerApiRelay(opts)
   if (target.kind === 'team-broadcast') {

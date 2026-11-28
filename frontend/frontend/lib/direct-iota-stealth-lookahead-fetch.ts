@@ -144,6 +144,7 @@ export async function fetchStealthLookaheadInboxRows(opts: {
           nonce: String(entry.entryId),
           ts,
           chainPurgeable: true,
+          chainPurgeKind: 'stealth',
           chainMailboxObjectId: opts.mailboxObjectId,
           inboxKey,
         },

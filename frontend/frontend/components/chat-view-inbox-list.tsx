@@ -73,8 +73,13 @@ import {
 } from '@/frontend/lib/telegram-outbound-inbox'
 import type { InboxFeedReadPort } from '@/frontend/features/messenger-ports'
 import { openProtokollAnchorDialogFromPrefill, openR1CourierDialogFromPrefill } from '@/frontend/lib/messenger-imperative-dialogs'
-import { isTeamBroadcastInboxMessage, teamBroadcastPurgeHint } from '@/frontend/lib/mailbox-purge-routing'
-import { BURN_EVENT_NOT_PURGEABLE_HINT, BURN_ON_READ_CONFIRM } from '@/frontend/lib/inbox-burn-on-read'
+import {
+  isStealthInboxMessage,
+  isTeamBroadcastInboxMessage,
+  stealthPurgeHint,
+  teamBroadcastPurgeHint,
+} from '@/frontend/lib/mailbox-purge-routing'
+import { BURN_EVENT_NOT_PURGEABLE_HINT } from '@/frontend/lib/inbox-burn-on-read'
 import { useInboxBurnOnRead } from '@/frontend/hooks/use-inbox-burn-on-read'
 import { EinsatzInboxMessageBadges } from '@/frontend/components/einsatz-inbox-message-badges'
 import { useEinsatzInboxBadges } from '@/frontend/hooks/use-einsatz-inbox-badges'
@@ -685,10 +690,14 @@ export function ChatViewInboxList(p: ChatViewInboxListProps) {
                   })()}
                   {row.msg.chainPurgeable && (
                     <span className="inline-flex items-center gap-0.5 rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-medium text-violet-800 dark:text-violet-300">
-                      {isTeamBroadcastInboxMessage(row.msg) ? 'Team-Broadcast' : 'Mailbox'}
+                      {isStealthInboxMessage(row.msg)
+                        ? 'Tarnmodus'
+                        : isTeamBroadcastInboxMessage(row.msg)
+                          ? 'Team-Broadcast'
+                          : 'Mailbox'}
                     </span>
                   )}
-                  {burnOnReadEnabled && row.msg.chainPurgeable ? (
+                  {burnOnReadEnabled && row.msg.chainPurgeable && !isStealthInboxMessage(row.msg) ? (
                     <span
                       className="inline-flex items-center gap-0.5 rounded-full bg-orange-500/20 px-2 py-0.5 text-[10px] font-semibold text-orange-900 dark:text-orange-100"
                       title="Mailbox-Objekt — Nachrichten-⋯ → Von Chain löschen (Burn). Nicht lokal ausblenden."
@@ -1003,21 +1012,22 @@ export function ChatViewInboxList(p: ChatViewInboxListProps) {
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={!row.msg.chainPurgeable}
+                    data-testid={
+                      isStealthInboxMessage(row.msg) ? 'stealth-purge-chain-menu' : undefined
+                    }
                     title={
+                      (isStealthInboxMessage(row.msg) ? stealthPurgeHint(row.msg) : null) ??
                       teamBroadcastPurgeHint(row.msg, myAddress) ??
                       (row.msg.chainPurgeable
-                        ? 'Burn: nur Sender/Empfänger (Team: Original-Sender). Explorer behält Send-TX.'
-                        : 'Nur Mailbox-Objekte sind burnbar — Event-Pfad („Nur Wallet-Adresse“) nicht.')
+                        ? 'Mailbox-Eintrag löschen: Sender oder Empfänger. Explorer behält Send-TX. Events sind nicht löschbar.'
+                        : 'Nur Mailbox-/Tarnmodus-Einträge — Event-Pfad („Nur Wallet-Adresse“) nicht.')
                     }
                     onSelect={() => {
-                      if (burnOnReadEnabled && !window.confirm(BURN_ON_READ_CONFIRM)) {
-                        return
-                      }
                       void onPurgeInboxMessageChain(row.msg)
                     }}
                   >
                     <Trash2 className="mr-2 h-4 w-4" />
-                    Von Chain löschen (Burn)
+                    Von Chain löschen
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -1029,7 +1039,7 @@ export function ChatViewInboxList(p: ChatViewInboxListProps) {
               selfMessage={row.msg}
               onSarqNakWire={onSarqNakWire}
             />
-            {burnOnReadEnabled && row.msg.chainPurgeable ? (
+            {burnOnReadEnabled && row.msg.chainPurgeable && !isStealthInboxMessage(row.msg) ? (
               <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-orange-500/35 bg-orange-500/10 px-3 py-2">
                 <span className="text-[11px] text-orange-950 dark:text-orange-100">
                   Burnbar — nur Sender/Empfänger (Team: Sender). „Lokal ausblenden“ nur UI.
@@ -1040,7 +1050,6 @@ export function ChatViewInboxList(p: ChatViewInboxListProps) {
                   disabled={sending}
                   className="rounded-md border border-orange-600/50 bg-background px-2.5 py-1 text-[11px] font-semibold text-orange-800 hover:bg-orange-500/15 disabled:opacity-50 dark:text-orange-200"
                   onClick={() => {
-                    if (!window.confirm(BURN_ON_READ_CONFIRM)) return
                     void onPurgeInboxMessageChain(row.msg)
                   }}
                 >

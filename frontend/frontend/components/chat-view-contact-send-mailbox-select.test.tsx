@@ -32,23 +32,43 @@ describe('ChatViewContactSendMailboxSelect (§ H.1a)', () => {
       />
     )
     expect(screen.getByText(/Speicher auf der Chain/i)).toBeInTheDocument()
-    expect(screen.getByText(/Flüchtig — schneller Event/)).toBeInTheDocument()
+    expect(screen.getByText(/Flüchtig — Event auf der Chain/)).toBeInTheDocument()
     expect(screen.getByText(/nicht burnbar/)).toBeInTheDocument()
   })
 
-  it('bei Burn-on-read: wechselt von Event auf Mailbox-Slot', () => {
+  it('bei Burn-on-read: Event ausgeblendet, wechselt auf Mailbox-Slot', () => {
     window.localStorage.setItem('morgendrot.inbox.burnOnRead.v1', '1')
     const onTargetChange = vi.fn()
     render(
       <ChatViewContactSendMailboxSelect
         recipientWallet={RECIPIENT}
         contactDirectory={{ [RECIPIENT]: entry }}
+        serverMailboxId={SERVER_MB}
         onTargetChange={onTargetChange}
       />
     )
-    expect(screen.getByText(/Burn-on-read aktiv/)).toBeInTheDocument()
+    expect(screen.getByText(/Burn-on-read: nur Mailbox/)).toBeInTheDocument()
+    const select = screen.getByRole('combobox') as HTMLSelectElement
+    expect([...select.options].some((o) => o.value === 'event')).toBe(false)
     expect(onTargetChange).toHaveBeenCalled()
     expect(onTargetChange.mock.calls.some((c) => c[0] !== 'event')).toBe(true)
+  })
+
+  it('bei Tarnmodus: nur Hauptpostfach, Event/Privat weg', () => {
+    window.localStorage.setItem('morgendrot.composer.diskretSend.v1', '1')
+    const onTargetChange = vi.fn()
+    render(
+      <ChatViewContactSendMailboxSelect
+        recipientWallet={RECIPIENT}
+        contactDirectory={{ [RECIPIENT]: entry }}
+        serverMailboxId={SERVER_MB}
+        onTargetChange={onTargetChange}
+      />
+    )
+    expect(screen.getByText(/Tarnmodus: immer Hauptpostfach/)).toBeInTheDocument()
+    const select = screen.getByRole('combobox') as HTMLSelectElement
+    expect([...select.options].map((o) => o.value)).toEqual(['server'])
+    expect(onTargetChange.mock.calls.some((c) => c[0] === 'server')).toBe(true)
   })
 
   it('ruft onTargetChange bei Slot-Wechsel auf', () => {
@@ -79,6 +99,7 @@ describe('ChatViewContactSendMailboxSelect (§ H.1a)', () => {
         serverMailboxId={SERVER_MB}
       />
     )
-    expect(screen.getByText(/Postfach:/)).toBeInTheDocument()
+    expect(screen.getByText(/nicht in deine eigene/)).toBeInTheDocument()
+    expect((screen.getByRole('combobox') as HTMLSelectElement).value).toBe('private')
   })
 })
