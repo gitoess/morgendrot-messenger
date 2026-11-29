@@ -1,0 +1,408 @@
+'use strict';
+
+/**
+ * EXE-C Launcher — Production:
+ * - Next: standalone server.js (kein next dev)
+ * - Backend: pruned bundle + tsx
+ * - Nutzerdaten: %APPDATA%\Morgendrot-Messenger\
+ * - Ein Fenster, einmalige Navigation (kein Splash-Reload-Loop)
+ */
+
+const { app, BrowserWindow, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const http = require('http');
+const os = require('os');
+const { spawn, execFileSync } = require('child_process');
+
+const API_PORT = Number(process.env.API_PORT || 3342);
+const UI_PORT = Number(process.env.UI_PORT || 3341);
+const USER_DATA_DIR_NAME = 'Morgendrot-Messenger';
+
+let backend = null;
+let nextProc = null;
+let mainWindow = null;
+/** true nach erfolgreicher einmaliger Navigation zur UI — nie für Poll-Reloads zurücksetzen */
+let uiCommitted = false;
+let uiNavigateInFlight = false;
+let pollTimer = null;
+let shuttingDown = false;
+let userDataDir = '';
+let bundleRoot = '';
+
+function getBundleRoot() {
+  if (app.isPackaged) return path.join(process.resourcesPath, 'app-bundle');
+  const prod = path.resolve(__dirname, '..', 'exports', 'iota-messenger-exe-c-prod');
+  if (fs.existsSync(prod)) return prod;
+  return path.resolve(__dirname, '..', 'exports', 'iota-messenger-exe-c-bundle');
+}
+
+function getUserDataDir() {
+  const base = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+  return path.join(base, USER_DATA_DIR_NAME);
+}
+
+const DEBUG_LOG = path.join(
+  process.env.TEMP || process.env.TMP || os.tmpdir(),
+  'iota-messenger-exe-c.log'
+);
+function dlog(msg) {
+  try {
+    fs.appendFileSync(DEBUG_LOG, new Date().toISOString() + ' ' + msg + '\n');
+  } catch (_) {}
+}
+
+function isZeroObjectId(v) {
+  const s = String(v || '').trim().toLowerCase();
+  return !s || /^0x0+$/.test(s);
+}
+
+/**
+ * .env bleibt in APPDATA erhalten (nicht aus Bundle überschreiben).
+ * - Fehlt → kompletter Seed aus iota-messenger .env.example
+ * - Vorhanden → nur Edition-Keys + Null-PACKAGE/MAILBOX aus Example nachziehen
+ */
+function ensureUserData(bundle) {
+  const dir = getUserDataDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const envPath = path.join(dir, '.env');
+  const example = path.join(bundle, '.env.example');
+  if (!fs.existsSync(example)) return dir;
+
+  if (!fs.existsSync(envPath)) {
+    fs.copyFileSync(example, envPath);
+    dlog('seeded .env from example → ' + envPath);
+    return dir;
+  }
+
+  try {
+    const exText = fs.readFileSync(example, 'utf8');
+    const curText = fs.readFileSync(envPath, 'utf8');
+    const parseKv = (text) => {
+      const m = new Map();
+      for (const line of text.split(/\r?\n/)) {
+        const t = line.trim();
+        if (!t || t.startsWith('#')) continue;
+        const i = t.indexOf('=');
+        if (i <= 0) continue;
+        m.set(t.slice(0, i).trim(), t.slice(i + 1).trim());
+      }
+      return m;
+    };
+    const ex = parseKv(exText);
+    const cur = parseKv(curText);
+    const forceKeys = [
+      'PRODUCT_ID',
+      'MESSENGER_EDITION',
+      'NEXT_PUBLIC_PRODUCT_ID',
+      'UI_VARIANT',
+      'ROLE',
+      'ENABLE_AUTO_EXECUTE',
+    ];
+    const patches = [];
+    for (const k of forceKeys) {
+      if (!ex.has(k)) continue;
+      if ((cur.get(k) || '') !== ex.get(k)) patches.push([k, ex.get(k)]);
+    }
+    for (const k of ['PACKAGE_ID', 'MAILBOX_ID']) {
+      if (!ex.has(k)) continue;
+      if (isZeroObjectId(cur.get(k)) && !isZeroObjectId(ex.get(k))) {
+        patches.push([k, ex.get(k)]);
+      }
+    }
+    if (patches.length) {
+      let out = curText.replace(/\s*$/, '');
+      for (const [k, v] of patches) {
+        const re = new RegExp('^' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '=.*$', 'm');
+        if (re.test(out)) out = out.replace(re, k + '=' + v);
+        else out += '\n' + k + '=' + v;
+      }
+      out += '\n';
+      fs.writeFileSync(envPath, out, 'utf8');
+      dlog('patched .env keys: ' + patches.map((p) => p[0]).join(','));
+    }
+  } catch (err) {
+    dlog('ensureUserData patch skip: ' + (err && err.message ? err.message : String(err)));
+  }
+  return dir;
+}
+
+function resolveNextServer(bundle) {
+  const marker = path.join(bundle, 'next-server-relpath.txt');
+  if (fs.existsSync(marker)) {
+    const rel = fs.readFileSync(marker, 'utf8').trim().replace(/\//g, path.sep);
+    const abs = path.join(bundle, rel);
+    if (fs.existsSync(abs)) return abs;
+  }
+  const fallbacks = [
+    path.join(bundle, 'next', 'server.js'),
+    path.join(bundle, 'next', 'frontend', 'server.js'),
+  ];
+  for (const f of fallbacks) {
+    if (fs.existsSync(f)) return f;
+  }
+  return null;
+}
+
+function probeUrl(url, timeoutMs) {
+  return new Promise((resolve) => {
+    const req = http.get(url, { timeout: timeoutMs || 2000 }, (res) => {
+      res.resume();
+      const code = res.statusCode || 0;
+      resolve(code >= 200 && code < 500);
+    });
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => {
+      try {
+        req.destroy();
+      } catch (_) {}
+      resolve(false);
+    });
+  });
+}
+
+function stopPoll() {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+}
+
+function showLoadingWindow() {
+  if (mainWindow && !mainWindow.isDestroyed()) return;
+  mainWindow = new BrowserWindow({
+    width: 1100,
+    height: 820,
+    title: 'IOTA Messenger',
+    backgroundColor: '#020617',
+    show: false,
+    autoHideMenuBar: true,
+    webPreferences: { sandbox: true, contextIsolation: true },
+  });
+  // about:blank statt data:-HTML — sonst bricht loadURL(UI) ab (ERR_ABORTED) und triggert Reloads
+  mainWindow.loadURL('about:blank');
+  mainWindow.once('ready-to-show', () => {
+    if (mainWindow && !mainWindow.isDestroyed() && !uiCommitted) mainWindow.show();
+  });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+/** Einmalige Navigation zur UI — kein Poll-Reload-Loop. */
+function commitUi() {
+  if (uiCommitted || uiNavigateInFlight || shuttingDown) return;
+  uiNavigateInFlight = true;
+  stopPoll();
+  // localhost (nicht 127.0.0.1): Next redirected sonst → loadURL Promise = ERR_ABORTED → Reload-Loop
+  const url = `http://localhost:${UI_PORT}/`;
+  if (!mainWindow || mainWindow.isDestroyed()) showLoadingWindow();
+  dlog('commitUi → ' + url);
+  const win = mainWindow;
+  let settled = false;
+  const onDone = (ok, detail) => {
+    if (settled) return;
+    settled = true;
+    uiNavigateInFlight = false;
+    if (ok) {
+      uiCommitted = true;
+      dlog('commitUi ok');
+      if (win && !win.isDestroyed()) {
+        if (!win.isVisible()) win.show();
+        win.focus();
+      }
+    } else {
+      dlog('commitUi fail: ' + (detail || ''));
+      setTimeout(() => {
+        if (!uiCommitted && !shuttingDown && !pollTimer) startReadyPoll();
+      }, 1500);
+    }
+  };
+  win.webContents.once('did-finish-load', () => {
+    const u = win.webContents.getURL();
+    if (u.startsWith('http://127.0.0.1:') || u.startsWith('http://localhost:')) onDone(true);
+  });
+  win.webContents.once('did-fail-load', (_e, code, desc, _failUrl, isMainFrame) => {
+    if (!isMainFrame || code === -3) return; // ERR_ABORTED = Redirect/ersetzt
+    onDone(false, code + ' ' + desc);
+  });
+  win.loadURL(url).catch((err) => {
+    const msg = err && err.message ? err.message : String(err);
+    // Redirect bricht die Promise ab, Seite lädt trotzdem — did-finish-load entscheidet
+    if (/ERR_ABORTED|-3/.test(msg)) {
+      dlog('commitUi loadURL aborted (ignore): ' + msg);
+      return;
+    }
+    onDone(false, msg);
+  });
+}
+
+function killTree(child) {
+  if (!child || !child.pid) return;
+  if (process.platform === 'win32') {
+    try {
+      execFileSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    } catch (_) {}
+  } else {
+    try {
+      child.kill('SIGTERM');
+    } catch (_) {}
+  }
+}
+
+function sharedEnv() {
+  return {
+    ...process.env,
+    ELECTRON_RUN_AS_NODE: '1',
+    ENABLE_UI: 'true',
+    UI_VARIANT: 'messenger',
+    PRODUCT_ID: 'iota-messenger',
+    MESSENGER_EDITION: 'iota-messenger',
+    NEXT_PUBLIC_MORG_PRODUCT: 'messenger',
+    API_PORT: String(API_PORT),
+    UI_PORT: String(UI_PORT),
+    PORT: String(UI_PORT),
+    HOSTNAME: '127.0.0.1',
+    MORGENDROT_API_INTERNAL_URL: `http://127.0.0.1:${API_PORT}`,
+    NODE_ENV: 'production',
+    NEXT_TELEMETRY_DISABLED: '1',
+    VAULT_FILE: path.join(userDataDir, '.morgendrot-vault'),
+    MORGENDROT_USER_DATA: userDataDir,
+  };
+}
+
+function startBackend() {
+  const backendRoot = path.join(bundleRoot, 'backend');
+  const tsxCli = path.join(backendRoot, 'node_modules', 'tsx', 'dist', 'cli.mjs');
+  const entry = path.join(backendRoot, 'src', 'start-with-secrets.ts');
+  if (!fs.existsSync(tsxCli) || !fs.existsSync(entry)) {
+    throw new Error(
+      'Backend-Bundle unvollständig (tsx / start-with-secrets).\nErwartet unter:\n' + backendRoot
+    );
+  }
+  backend = spawn(process.execPath, [tsxCli, entry], {
+    cwd: userDataDir,
+    env: {
+      ...sharedEnv(),
+      NODE_PATH: path.join(backendRoot, 'node_modules'),
+    },
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  backend.stdout.on('data', (b) => dlog('api ' + String(b).slice(0, 400)));
+  backend.stderr.on('data', (b) => dlog('api-err ' + String(b).slice(0, 400)));
+  backend.on('exit', (code) => dlog('api exit ' + code));
+}
+
+function startNext() {
+  const serverJs = resolveNextServer(bundleRoot);
+  if (!serverJs) {
+    throw new Error('Next standalone server.js fehlt im Bundle.');
+  }
+  nextProc = spawn(process.execPath, [serverJs], {
+    cwd: path.dirname(serverJs),
+    env: sharedEnv(),
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  nextProc.stdout.on('data', (b) => dlog('next ' + String(b).slice(0, 400)));
+  nextProc.stderr.on('data', (b) => dlog('next-err ' + String(b).slice(0, 400)));
+  nextProc.on('exit', (code) => dlog('next exit ' + code));
+}
+
+function startReadyPoll() {
+  if (pollTimer || uiCommitted || shuttingDown) return;
+  let tries = 0;
+  pollTimer = setInterval(async () => {
+    if (uiCommitted || uiNavigateInFlight || shuttingDown) {
+      stopPoll();
+      return;
+    }
+    tries++;
+    const [uiUp, apiUp] = await Promise.all([
+      probeUrl(`http://localhost:${UI_PORT}/`, 1200),
+      probeUrl(`http://127.0.0.1:${API_PORT}/api/status`, 1200),
+    ]);
+    if (tries === 1 || tries % 10 === 0) {
+      dlog('poll try=' + tries + ' ui=' + uiUp + ' api=' + apiUp);
+    }
+    if (uiUp && apiUp) {
+      stopPoll();
+      return commitUi();
+    }
+    if (tries > 90) {
+      stopPoll();
+      dialog.showErrorBox(
+        'IOTA Messenger',
+        'Start fehlgeschlagen (UI :' +
+          UI_PORT +
+          ' / API :' +
+          API_PORT +
+          ').\nLog: ' +
+          DEBUG_LOG +
+          '\nNutzerdaten: ' +
+          userDataDir
+      );
+    }
+  }, 500);
+}
+
+function stopChildren() {
+  shuttingDown = true;
+  stopPoll();
+  killTree(nextProc);
+  nextProc = null;
+  killTree(backend);
+  backend = null;
+}
+
+userDataDir = getUserDataDir();
+try {
+  fs.mkdirSync(userDataDir, { recursive: true });
+  app.setPath('userData', userDataDir);
+} catch (_) {}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+  app.whenReady().then(() => {
+    bundleRoot = getBundleRoot();
+    if (!fs.existsSync(bundleRoot)) {
+      dialog.showErrorBox('IOTA Messenger', 'Bundle fehlt:\n' + bundleRoot);
+      return app.quit();
+    }
+    try {
+      userDataDir = ensureUserData(bundleRoot);
+    } catch (err) {
+      dialog.showErrorBox(
+        'IOTA Messenger',
+        'Nutzerdaten-Ordner fehlgeschlagen:\n' + (err && err.message ? err.message : String(err))
+      );
+      return app.quit();
+    }
+    dlog('ready bundle=' + bundleRoot + ' userData=' + userDataDir);
+    showLoadingWindow();
+    try {
+      startBackend();
+      startNext();
+    } catch (err) {
+      dialog.showErrorBox('IOTA Messenger', err && err.message ? err.message : String(err));
+      return app.quit();
+    }
+    startReadyPoll();
+  });
+  app.on('window-all-closed', () => {
+    stopChildren();
+    app.quit();
+  });
+  app.on('before-quit', () => {
+    stopChildren();
+  });
+}

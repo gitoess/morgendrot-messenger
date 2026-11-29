@@ -51,9 +51,9 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 | **Linkify** | **Nicht jetzt** | Regel + Phishing-UX; Backlog merken |
 | **H.37** Multi-Profil | **Später** | Unlock/Vault-Kern; nie parallel = großer Schnitt |
 | **H.24** Package-UI | **Später** | Expertenmodus reicht PC; Multi-Package = Inbox-Namespaces |
-| **EXE Scheibe C** (Standalone zum Verteilen) | **Geparkt** (User 2026-11-28) | Eingebettetes Node/Next — warten; A/B reicht Schreibtisch |
+| **EXE Scheibe C** (Standalone zum Verteilen) | **Ist** (User-Go 2026-11-29, v11) | Production-Standalone + pruned Backend; Nutzerdaten `%APPDATA%\Morgendrot-Messenger\`; Release-Tag `exe-c-v11` (kein Binary im Git) |
 
-**Nächste PC-Arbeit:** (1–2) ~~F0 + Stealth-Purge-Button~~ **Ist**. (3) **EXE C** erst nach erneutem Go. Outdoor/Handy = später. Spec **`docs/STEALTH-SLOT-TAG-SPEC.md`**. M4e ≠ Stealth. C1 Gerätewechsel-Backup → `docs/IDEEN-BACKLOG.md`.
+**Nächste PC-Arbeit:** ~~F0 + Stealth-Purge + EXE C v11~~ **Ist**. Als Nächstes: F2 nur nach Go; Outdoor/Handy später. Spec **`docs/STEALTH-SLOT-TAG-SPEC.md`**. M4e ≠ Stealth. C1 → `docs/IDEEN-BACKLOG.md`.
 
 **Chat-Modell (Ist, nicht Bug):** Sidebar-Zeile = **Kontakt/Gruppe**, nicht „IOTA-Kanal“. Ein Kontakt mit Label „test iota“ + verknüpfter Telegram-Chat-ID zeigt **Telegram- und IOTA-Zeilen im selben Thread** (Sendepfad **Alle**). Filter: Kopf **IOTA** / **Telegram** / **Funk** blendet Quellen. Untertitel zeigt passende Kanäle (`IOTA · Telegram`). Handbuch Sendepfad-Tabelle.
 
@@ -76,11 +76,11 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 |---------|--------|---------------------|
 | **1 F0-Härtung** | **Jetzt / risikoarm** | `.morgendrot-secrets*` + lokale `exports/`-Smoke/ZIPs ignorieren (**README bleibt**); `ffplay`/`ffprobe` aus Tracking; `env/roles/*` Templates OK; `monitor.env` = öffentliche Chain-IDs |
 | **2 Stealth-Abschluss** | **Ist** | ⋯ → „Von Chain löschen“ → `purge_stealth_entry`; Sender+Empfänger; optional (kein Auto). Event bei Burn-Pref **ausgeblendet**. Wall-Clock gestrichen. |
-| **3 EXE C** | **Geparkt bis Re-Go** | Nicht auto nach 1+2. A/B Portable Ist. C = eingebettetes Node+Frontend + `%APPDATA%\Morgendrot-Messenger\` + **garantiert keine** `.env`/`.morgendrot-secrets*`/`exports/` im Bundle. Plan/Bau erst nach explizitem Go (groß, bricht sonst Stabilität). |
+| **3 EXE C** | **Ist v11** | `npm run desktop:exe:c` → Portable; Bundle ohne persönliche Secrets; Edition-Caps + Gas/Mainnet; GitHub Release `exe-c-v11` (Asset, nicht Repo). |
 
 ### C · Geparkt (nach B / nicht jetzt)
 
-**Stealth-Purge-UI** (+ Move-`created_at_ms` Wall-Clock) · **H.19** Forensic · **H.21** Kurier · **M4e-Schubladen-UX** (ganz hinten) · **EXE Scheibe C** · **H.18 Codec2** · **Vault ID-Snapshot** · H.12 · H.24 · H.26 Alarmgruppe · H.30 · H.37 · C1-Default · C1 Gerätewechsel-Backup · Delayed-Upload · H.25a Outdoor · H.3 Mesh · Linkify · F2-Splits (warten auf Go nach F0/F1).
+**H.19** Forensic · **H.21** Kurier · **M4e-Schubladen-UX** (ganz hinten) · **H.18 Codec2** · **Vault ID-Snapshot** · H.12 · H.24 · H.26 Alarmgruppe · H.30 · H.37 · C1-Default · C1 Gerätewechsel-Backup · Delayed-Upload · H.25a Outdoor · H.3 Mesh · Linkify · F2-Splits (warten auf Go nach F1).
 
 ### D · Ganz hinten (User 2026-11-27 — nicht anfassen)
 

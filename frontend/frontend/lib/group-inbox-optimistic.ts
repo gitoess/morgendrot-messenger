@@ -16,6 +16,11 @@ export function isPendingMailboxOptimisticRow(msg: Message): boolean {
   return typeof msg.id === 'string' && msg.id.startsWith('optimistic:')
 }
 
+/** Nach Chain-Burn bewusst lokal behalten (`toLocalKeptAfterChainPurge`). */
+export function isLocalKeptAfterChainPurgeRow(msg: Message): boolean {
+  return typeof msg.id === 'string' && msg.id.startsWith('local-kept:')
+}
+
 /** Chain-Zeile bestätigt eine optimistic-Zeile (gleiche Nonce + Empfänger). */
 export function chainMessageConfirmsOptimisticRow(chain: Message, optimistic: Message): boolean {
   if (!isPendingMailboxOptimisticRow(optimistic)) return false
@@ -45,12 +50,17 @@ export function pickUnconfirmedMailboxOptimisticRows(prev: Message[], chainRows:
   )
 }
 
-/** Mesh/Telegram/optimistic — beim Mailbox-Reset mit Chain-Seite mergen. */
+/** Mesh/Telegram/optimistic/local-kept — beim Mailbox-Reset mit Chain-Seite mergen. */
 export function pickInboxOverlayRowsForMerge(prev: Message[], chainRows: Message[] = []): Message[] {
   const meshTg = pickLocalOverlayRowsForInboxMerge(prev)
   const optimistic = pickUnconfirmedMailboxOptimisticRows(prev, chainRows)
+  const kept = prev.filter(isLocalKeptAfterChainPurgeRow)
   const seen = new Set(meshTg.map((m) => m.id))
-  const extra = optimistic.filter((m) => !seen.has(m.id))
+  const extra = [...optimistic, ...kept].filter((m) => {
+    if (seen.has(m.id)) return false
+    seen.add(m.id)
+    return true
+  })
   return [...meshTg, ...extra]
 }
 

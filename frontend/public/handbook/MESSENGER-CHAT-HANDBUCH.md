@@ -41,7 +41,7 @@ Details + Tabelle: **`EINSTELLUNGEN-NUTZER-HANDBUCH.md`**.
 
 ### Visitenkarte (Ich)
 
-Sidebar **„Ich“** (⋯ **Mehr zu Ich** oder Kontakt-Detail): **Profilbild** lokal (Stufe A) und optional **mit Visitenkarte teilen** (Stufe B: Thumb+Hash nur im Klartext, **nie** im QR; Empfänger speichert lokal, eigenes Bild bleibt). **Visitenkarte teilen** — Checkboxen → **Als Nachricht** / Text / QR; Empfänger sieht lesbare Karte + **Als Kontakt übernehmen**. Peering-QR = Partner verbinden. **Kein** Telefon/E-Mail.
+Sidebar **„Ich“** (⋯ **Mehr zu Ich** oder Kontakt-Detail): oben **Auf einen Blick** (IOTA / Private Mailbox / TG / Funk / Peering). **Private Mailbox** = gespeicherte Object-ID (auch wenn Senden über Hauptpostfach läuft) — nicht „nur aktives Sendziel“. **Visitenkarte teilen** standardmäßig **zugeklappt** → Checkboxen → **Als Nachricht** / Text / QR. Profilbild lokal (A) + opt-in Thumb+Hash nur Klartext (B, nie QR). Peering-QR = Partner verbinden. **Kein** Telefon/E-Mail.
 
 **Sidebar-Bilder (lokal):** Auch **Alle**, **Gruppen**, **Einsatz-Alarmgruppe**, **Pinnwand** — ⋯ → Bild wählen (nur dieses Gerät, kein QR/Chain). Direktkontakte (z. B. „Partner“) wie bisher über Kontakt-Detail.
 
@@ -76,7 +76,7 @@ Nur **IOTA/Mailbox**-Zeilen (nicht Funk-/Telegram-Rohzeilen).
 
 | Wo | Was |
 |----|-----|
-| Nachrichten-Zeile **⋯** | **„Von Chain löschen (Burn)“** — Confirm, dann Hybrid-Purge |
+| Nachrichten-Zeile **⋯** | **„Von Chain löschen (Burn)“** — 1) Chain-Confirm 2) **„Lokale Kopie behalten?“** (OK=behalten) |
 | Mehrfachauswahl | Toolbar → Burn (gleiche Logik, nacheinander) |
 | Badge **Burnbar** | Hinweis bei Burn-on-Read / `chainPurgeable` — **kein** Auto-Burn ohne Confirm |
 

@@ -7,6 +7,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(import.meta.url)
 const { loadEnvConfig } = require('@next/env')
 const isCapacitorExport = process.env.CAPACITOR_EXPORT === '1'
+/** EXE-C Production: `next build` → `.next/standalone` (nicht Capacitor-Export). */
+const isExeCStandalone = process.env.EXE_C_STANDALONE === '1' && !isCapacitorExport
 
 /** Eine zentrale `.env` im Projektroot (nicht `frontend/.env.local`). */
 const repoRoot = path.join(__dirname, '..')
@@ -79,7 +81,7 @@ const nodeUtilClientShim = path.join(__dirname, 'frontend/lib/node-util-client-s
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  ...(isCapacitorExport ? { output: 'export' } : {}),
+  ...(isCapacitorExport ? { output: 'export' } : isExeCStandalone ? { output: 'standalone' } : {}),
   distDir: nextDistDir,
   allowedDevOrigins: [...new Set([...defaultDevOrigins, ...extraDevOrigins])],
   /* @morgendrot/shared + @morgendrot/core: lokale file:-Pakete — Next transpiliert .ts (siehe docs/MONOREPO-NEXT-AND-SHARED.md, docs/MORGENDROT-CORE-PACKAGE-PLAN.md). */

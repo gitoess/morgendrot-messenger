@@ -463,7 +463,7 @@ export function buildSelfInfoSections(p: {
 
   const mailbox: MessengerInfoField[] = []
   push(mailbox, field('server-mb', 'Server-Mailbox', p.serverMailboxId))
-  push(mailbox, field('private-mb', 'Private Mailbox (aktiv)', p.privateMailboxId))
+  push(mailbox, field('private-mb', 'Private Mailbox', p.privateMailboxId))
   push(mailbox, field('team-mb', 'Team-Mailbox (aktiv)', p.teamMailboxId))
 
   const chain: MessengerInfoField[] = []

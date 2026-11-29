@@ -1,0 +1,55 @@
+{
+  "name": "morgendrot-messenger-desktop-c",
+  "version": "1.0.0",
+  "private": true,
+  "description": "EXE-C: Standalone IOTA Messenger Desktop (eingebettetes Bundle).",
+  "main": "main-next.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist:win-portable": "electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "app.morgendrot.messenger.standalone",
+    "productName": "IOTA-Messenger",
+    "directories": {
+      "output": "../exports/messenger-desktop-exe-c-v11"
+    },
+    "electronLanguages": [
+      "de",
+      "en-US"
+    ],
+    "disableDefaultIgnoredFiles": true,
+    "asar": false,
+    "files": [
+      "main-next.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../exports/iota-messenger-exe-c-prod",
+        "to": "app-bundle",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "IOTA-Messenger-Standalone-Portable.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^41.0.3",
+    "electron-builder": "^26.0.12"
+  }
+}

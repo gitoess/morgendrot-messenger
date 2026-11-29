@@ -217,7 +217,8 @@ Normales `npm run dm` mit `ROLE=boss` = volles Morgendrot → Boss-Pill. Edition
 
 **Feldnotiz 2026-11-17 (Morgendrot-APK):** Drei-Karten-Erststart (`StandaloneFirstStartCard`) wirkte **ausgegraut / unbenutzbar**; **Neues Profil anlegen** im Tresor-Dialog (inkl. Solo) ging. → Nach 4b: Erststart UX härten oder für `iota-messenger` ganz weglassen (nur Solo-Create).
 
-**Feldnotiz 2026-11-17:** Einstellungen → IOTA: „Wo senden?“ / „Gas für Testnet“ waren an **Boss/Kommandant** gekoppelt — Solo (`role=messenger`) sah sie nicht. Fix: auch Solo/Standalone ohne Basis.
+**Feldnotiz 2026-11-17:** Einstellungen → IOTA: „Wo senden?“ / „Gas für Testnet“ waren an **Boss/Kommandant** gekoppelt — Solo (`role=messenger`) sah sie nicht. Fix: auch Solo/Standalone ohne Basis.  
+**Feldnotiz 2026-11-29 (EXE C):** Mit laufender eingebetteter Basis bleibt Solo-Gate false — Edition braucht **`isIotaMessengerProduct`** in `shouldUseManagedNetworkSettings` (`settings-managed-network.ts`), sonst wieder kein Faucet/Mainnet.
 
 **Feldnotiz 2026-11-17 (Gerät):** Chain-Saldo für Solo-Adresse bereits **10 IOTA** (Testnet); UI zeigte „Saldo wird geladen…“ weil nur API-Saldo. Faucet-Captcha muss im System-Browser laufen.
 

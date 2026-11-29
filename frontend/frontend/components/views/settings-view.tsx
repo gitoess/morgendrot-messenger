@@ -33,7 +33,8 @@ import { SettingsProjectDisclaimerSection } from '@/frontend/components/views/se
 import { useAppTranslation } from '@/frontend/lib/i18n/hooks'
 import { isStandaloneMessengerWithoutBasis } from '@/frontend/lib/standalone-device-mode'
 import { isStandaloneSoloPath } from '@/frontend/lib/standalone-onboarding'
-import { IOTA_MESSENGER_UI } from '@/frontend/lib/product-identity'
+import { IOTA_MESSENGER_UI, isIotaMessengerProduct } from '@/frontend/lib/product-identity'
+import { shouldUseManagedNetworkSettings } from '@/frontend/lib/settings-managed-network'
 
 interface SettingsViewProps {
   onOpenConfig?: () => void
@@ -79,15 +80,15 @@ export function SettingsView({
   const isKommandant =
     (advancedIotaStatus?.role || status?.role || '').trim().toLowerCase() === 'kommandant'
   /**
-   * „Wo senden?“ + Gas-Panels: bisher nur Boss/Kommandant.
-   * Solo/Standalone (Rolle messenger) braucht dasselbe für Testnet-Faucet + Netz-Wahl —
-   * sonst fehlt genau der IOTA-Messenger-Pfad in den Einstellungen.
+   * „Wo senden?“ + Gas-Panels: Boss/Kommandant, Solo/APK, und IOTA-Messenger-Edition.
+   * Ohne Edition-Gate: ROLE=messenger + laufende Basis → nur System-Identity (kein Faucet/Mainnet).
    */
-  const managedNetwork =
-    isBossRole ||
-    isKommandant ||
-    isStandaloneSoloPath() ||
-    isStandaloneMessengerWithoutBasis()
+  const managedNetwork = shouldUseManagedNetworkSettings({
+    role: advancedIotaStatus?.role || status?.role,
+    isIotaMessengerProduct: isIotaMessengerProduct(),
+    isStandaloneSoloPath: isStandaloneSoloPath(),
+    isStandaloneMessengerWithoutBasis: isStandaloneMessengerWithoutBasis(),
+  })
 
   const backendOnline =
     status?.backendOnline === true ||

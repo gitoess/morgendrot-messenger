@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   BarChart3,
+  Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   FileText,
   Headphones,
   Image as ImageIcon,
@@ -40,6 +42,103 @@ import { TechnicalIdRow, TechnicalIdSection } from '@/frontend/components/techni
 import { ChatViewMediaGallery } from '@/frontend/components/chat-view-media-gallery'
 import { ChatViewVisitenkarteShare } from '@/frontend/components/chat-view-visitenkarte-share'
 import { ContactAvatarEditor } from '@/frontend/components/contact-avatar-editor'
+import { resolvePrivateMailboxForShare } from '@/frontend/lib/resolve-private-mailbox-for-share'
+import { getDirectChatEcdhOwnPubRawBase64 } from '@/frontend/lib/direct-chat-ecdh-session'
+import { copyTextSafe } from '@/frontend/lib/copy-text-safe'
+
+function shortHex(id: string): string {
+  const t = id.trim()
+  if (t.length < 14) return t
+  return `${t.slice(0, 8)}…${t.slice(-6)}`
+}
+
+function CopyableGlanceRow(p: {
+  label: string
+  /** Vollwert zum Kopieren; leer = nicht kopierbar. */
+  copyValue?: string
+  /** Kurzanzeige (Default: copyValue gekürzt bzw. raw). */
+  display?: string
+  hint?: string
+  emptyText?: string
+}) {
+  const [copied, setCopied] = useState(false)
+  const raw = (p.copyValue ?? '').trim()
+  const display = (p.display ?? (raw ? shortHex(raw) : '')).trim()
+  const canCopy = Boolean(raw)
+
+  if (!canCopy) {
+    return (
+      <li className="text-sm">
+        <span className="text-muted-foreground">{p.label} · </span>
+        <span className="text-muted-foreground">{p.emptyText ?? '—'}</span>
+        {p.hint ? <span className="mt-0.5 block text-xs text-muted-foreground">{p.hint}</span> : null}
+      </li>
+    )
+  }
+
+  return (
+    <li>
+      <button
+        type="button"
+        className="group flex w-full items-start gap-2 rounded-md px-1 py-1 text-left text-sm hover:bg-muted/50"
+        title={`${raw} — tippen zum Kopieren`}
+        onClick={() => {
+          void copyTextSafe(raw).then((r) => {
+            if (!r.ok) return
+            setCopied(true)
+            window.setTimeout(() => setCopied(false), 1600)
+          })
+        }}
+      >
+        <span className="min-w-0 flex-1">
+          <span className="text-muted-foreground">{p.label} · </span>
+          <span className="break-all font-mono text-xs text-foreground underline-offset-2 group-hover:underline">
+            {display}
+          </span>
+          {p.hint ? <span className="mt-0.5 block text-xs text-muted-foreground">{p.hint}</span> : null}
+        </span>
+        <span className="mt-0.5 inline-flex shrink-0 items-center gap-0.5 text-[10px] text-muted-foreground group-hover:text-foreground">
+          {copied ? <Check className="h-3 w-3 text-emerald-600 dark:text-emerald-400" /> : <Copy className="h-3 w-3" />}
+          {copied ? 'Kopiert' : 'Kopieren'}
+        </span>
+      </button>
+    </li>
+  )
+}
+
+function SelfReachabilityStatus(p: {
+  address: string
+  telegramChatId?: string | null
+  meshNodeId?: string | null
+}) {
+  const mb = resolvePrivateMailboxForShare()
+  const tg = (p.telegramChatId ?? '').trim()
+  const mesh = (p.meshNodeId ?? '').trim()
+  const ecdh = typeof window !== 'undefined' ? Boolean(getDirectChatEcdhOwnPubRawBase64()) : false
+
+  return (
+    <section className="space-y-1 rounded-lg border border-border bg-muted/20 px-2 py-2">
+      <p className="px-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        Auf einen Blick
+      </p>
+      <ul className="space-y-0.5">
+        <CopyableGlanceRow label="IOTA" copyValue={p.address} />
+        <CopyableGlanceRow
+          label="Private Mailbox"
+          copyValue={mb.objectId || undefined}
+          hint={mb.objectId ? mb.statusHint : undefined}
+          emptyText={mb.statusHint}
+        />
+        <CopyableGlanceRow label="Telegram" copyValue={tg || undefined} display={tg || undefined} emptyText="nicht gesetzt" />
+        <CopyableGlanceRow label="Funk" copyValue={mesh || undefined} display={mesh || undefined} emptyText="keine Node-ID" />
+        <li className="px-1 py-1 text-sm">
+          <span className="text-muted-foreground">Peering (ECDH) · </span>
+          {ecdh ? 'bereit' : 'noch kein Pub in der Sitzung'}
+        </li>
+      </ul>
+    </section>
+  )
+}
 
 export type ChatViewContactDetailDialogProps = {
   open: boolean
@@ -295,7 +394,7 @@ export function ChatViewContactDetailDialog(p: ChatViewContactDetailDialogProps)
           <DialogTitle>{isSelf ? 'Ich' : displayName}</DialogTitle>
           <DialogDescription>
             {isSelf
-              ? 'Peering, Visitenkarte, Sendepfade und Erreichbarkeit — ohne Boss-Alarmgruppe hier.'
+              ? 'Deine ID, Peering und was Partner von dir brauchen.'
               : 'Adresse, Sendepfade und Medien. Technische Mailbox-IDs unter Mehr.'}
           </DialogDescription>
         </DialogHeader>
@@ -304,6 +403,14 @@ export function ChatViewContactDetailDialog(p: ChatViewContactDetailDialogProps)
           <section className="space-y-2 rounded-lg border border-border bg-muted/20 px-3 py-2.5">
             {p.selfWalletPanel}
           </section>
+        ) : null}
+
+        {isSelf ? (
+          <SelfReachabilityStatus
+            address={address}
+            telegramChatId={entry?.telegramChatId}
+            meshNodeId={entry?.meshNodeId}
+          />
         ) : null}
 
         {/^0x[a-fA-F0-9]{64}$/i.test(address) ? (
@@ -320,38 +427,30 @@ export function ChatViewContactDetailDialog(p: ChatViewContactDetailDialogProps)
           />
         ) : null}
 
-        <section className="space-y-2 rounded-lg border border-border bg-muted/20 px-3 py-2.5">
-          {isSelf ? null : (
-            <>
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Adresse</p>
-              <p className="break-all font-mono text-xs text-foreground">{address}</p>
-            </>
-          )}
-          <p
-            className={
-              isSelf
-                ? 'text-[10px] font-semibold uppercase tracking-wide text-muted-foreground'
-                : 'pt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground'
-            }
-          >
-            Sendepfade
-          </p>
-          <ul className="space-y-1 text-sm text-foreground">
-            <li>Online / IOTA — diese 0x-Adresse</li>
-            <li>
-              {entry?.meshNodeId?.trim()
-                ? `Funk — Node ${entry.meshNodeId.trim()}`
-                : 'Funk — keine Node-ID im Telefonbuch'}
-            </li>
-            <li>
-              {entry?.telegramChatId?.trim()
-                ? `Telegram — Chat-ID ${entry.telegramChatId.trim()}`
-                : 'Telegram — keine Chat-ID im Telefonbuch'}
-            </li>
-          </ul>
-        </section>
+        {isSelf ? null : (
+          <section className="space-y-2 rounded-lg border border-border bg-muted/20 px-3 py-2.5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Adresse</p>
+            <p className="break-all font-mono text-xs text-foreground">{address}</p>
+            <p className="pt-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Sendepfade
+            </p>
+            <ul className="space-y-1 text-sm text-foreground">
+              <li>Online / IOTA — diese 0x-Adresse</li>
+              <li>
+                {entry?.meshNodeId?.trim()
+                  ? `Funk — Node ${entry.meshNodeId.trim()}`
+                  : 'Funk — keine Node-ID im Telefonbuch'}
+              </li>
+              <li>
+                {entry?.telegramChatId?.trim()
+                  ? `Telegram — Chat-ID ${entry.telegramChatId.trim()}`
+                  : 'Telegram — keine Chat-ID im Telefonbuch'}
+              </li>
+            </ul>
+          </section>
+        )}
 
-        {entry ? (
+        {isSelf ? null : entry ? (
           <ContactPhonebookCard
             address={address}
             entry={entry}
@@ -368,9 +467,9 @@ export function ChatViewContactDetailDialog(p: ChatViewContactDetailDialogProps)
             onShowQr={p.onShowQr}
             onRemove={p.onRemove}
             onRecordContact={() => undefined}
-            onSelectForMessenger={isSelf ? undefined : p.onSelectForMessenger}
+            onSelectForMessenger={p.onSelectForMessenger}
             hideChannelIds
-            isSelf={isSelf}
+            isSelf={false}
             note={localNote}
           />
         ) : (

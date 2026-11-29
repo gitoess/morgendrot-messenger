@@ -14,7 +14,11 @@ import {
   collectInboxPurgeLocalSiblingIds,
   toLocalKeptAfterChainPurge,
 } from '@/frontend/lib/inbox-purge-local-siblings'
-import { BURN_ON_READ_CONFIRM } from '@/frontend/lib/inbox-burn-on-read'
+import { scrubIdsFromAllInboxCaches } from '@/frontend/lib/inbox-cache-scrub'
+import {
+  confirmChainPurgeStart,
+  confirmKeepLocalCopyAfterChainPurge,
+} from '@/frontend/lib/purge-keep-local-confirm'
 import { contactDisplayLabel } from '@/frontend/lib/contact-display'
 import type { InboxOverviewCategory } from '@/frontend/lib/inbox-overview-filter'
 import {
@@ -706,24 +710,15 @@ export function useChatViewInboxLocalUi(p: UseChatViewInboxLocalUiParams) {
         return
       }
       const isStealth = msg.chainPurgeKind === 'stealth' || msg.id.startsWith('stealth:')
-      if (
-        !window.confirm(
-          isStealth
-            ? 'Tarnmodus-Eintrag on-chain löschen?\n\nSender und Empfänger können das. Storage-Rebate; Send-TX bleibt im Explorer.'
-            : BURN_ON_READ_CONFIRM
-        )
-      ) {
-        return
-      }
-      /** Zweiter Dialog: lokal behalten (optional). Abbrechen = auch aus der Liste. Purge läuft in beiden Fällen. */
-      const keepLocal = window.confirm(
-        'Kopie im Posteingang behalten?\n\nOK = ja (nur lokal, nicht mehr burnbar)\nAbbrechen = nein, auch aus der Liste entfernen'
-      )
+      if (!confirmChainPurgeStart({ stealth: isStealth })) return
+      /** OK = lokale Kopie behalten, Abbrechen = auch lokal entfernen. */
+      const keepLocal = confirmKeepLocalCopyAfterChainPurge()
       setSending(true)
       try {
         const r = await purgeMailboxMessageHybrid(msg, { backendReachable: true })
         if (r.ok) {
           const siblingIds = collectInboxPurgeLocalSiblingIds(msg, messages)
+          scrubIdsFromAllInboxCaches(siblingIds)
           setHiddenInboxIds((prev) => {
             const n = new Set(prev)
             for (const id of siblingIds) n.add(id)
@@ -749,7 +744,10 @@ export function useChatViewInboxLocalUi(p: UseChatViewInboxLocalUiParams) {
               formatBurnSuccessUserMessage({
                 baseMessage: 'Nachricht geburnt (Storage-Rebate).',
                 storageRebateMist: r.storageRebate,
-              })) + (keepLocal ? ' Lokale Kopie behalten.' : '')
+              })) +
+              (keepLocal
+                ? ' Lokale Kopie behalten.'
+                : ' Lokal aus Posteingang/Ausgang entfernt.')
           )
           void loadMessages('reset', undefined, { silent: true })
         } else {
@@ -853,16 +851,13 @@ export function useChatViewInboxLocalUi(p: UseChatViewInboxLocalUiParams) {
       setTimeout(() => setStatus('idle'), 7000)
       return
     }
-    if (
-      !window.confirm(
-        `${list.length} Nachricht(en) von der Chain löschen (Burn)? Storage-Rebate; Explorer behält Send-TX.`
-      )
-    ) {
-      return
-    }
+    if (!confirmChainPurgeStart({ count: list.length })) return
+    const keepLocal = confirmKeepLocalCopyAfterChainPurge()
     setSending(true)
     try {
       let rebateSum = 0n
+      const allSiblingIds = new Set<string>()
+      const keptRows: Message[] = []
       for (const msg of list) {
         const r = await purgeMailboxMessageHybrid(msg, { backendReachable: true })
         if (!r.ok) {
@@ -878,15 +873,35 @@ export function useChatViewInboxLocalUi(p: UseChatViewInboxLocalUiParams) {
             /* ignore */
           }
         }
-        setHiddenInboxIds((prev) => new Set(prev).add(msg.id))
-        setMessages((prev) => prev.filter((x) => x.id !== msg.id))
+        const siblingIds = collectInboxPurgeLocalSiblingIds(msg, messages)
+        for (const id of siblingIds) allSiblingIds.add(id)
+        if (keepLocal) keptRows.push(toLocalKeptAfterChainPurge(msg))
       }
+      const siblingList = [...allSiblingIds]
+      scrubIdsFromAllInboxCaches(siblingList)
+      setHiddenInboxIds((prev) => {
+        const n = new Set(prev)
+        for (const id of siblingList) n.add(id)
+        try {
+          sessionStorage.setItem(INBOX_HIDDEN_IDS_LS, JSON.stringify([...n]))
+        } catch {
+          /* ignore */
+        }
+        return n
+      })
+      setMessages((prev) => {
+        const without = prev.filter((x) => !allSiblingIds.has(x.id))
+        return keepLocal ? [...keptRows, ...without] : without
+      })
       setStatus('success')
       setStatusMsg(
         formatBurnSuccessUserMessage({
           baseMessage: `${list.length} Nachricht(en) geburnt (Rebate).`,
           storageRebateMist: rebateSum > 0n ? rebateSum.toString() : undefined,
-        })
+        }) +
+          (keepLocal
+            ? ' Lokale Kopien behalten.'
+            : ' Lokal aus Posteingang/Ausgang entfernt.')
       )
       void loadMessages('reset', undefined, { silent: true })
     } finally {
@@ -895,7 +910,16 @@ export function useChatViewInboxLocalUi(p: UseChatViewInboxLocalUiParams) {
       setInboxSelectMode(false)
       setTimeout(() => setStatus('idle'), 6000)
     }
-  }, [sortedFilteredDisplayMessages, selectedInboxIds, loadMessages, setMessages, setSending, setStatus, setStatusMsg])
+  }, [
+    sortedFilteredDisplayMessages,
+    selectedInboxIds,
+    messages,
+    loadMessages,
+    setMessages,
+    setSending,
+    setStatus,
+    setStatusMsg,
+  ])
 
   const selectedVisibleMessages = useCallback(
     () => sortedFilteredDisplayMessages.filter((m) => selectedInboxIds.has(m.id)),

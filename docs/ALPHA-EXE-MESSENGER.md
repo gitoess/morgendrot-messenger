@@ -8,7 +8,7 @@
 |---------|----------|-------------|
 | **A** | `exports/messenger-desktop-exe/Morgendrot-Messenger-Portable.exe` | Electron-Fenster |
 | **B** | gleicher Build + klare Voraussetzungen | Start ohne `npm start` tippen |
-| **C** | Offline-Installer / eingebettetes Node | **Geparkt** (User 2026-11-28 — Verteilen wartet) |
+| **C** | Standalone-Portable mit eingebettetem Bundle | **Scheibe 1 Ist** (Build-Pipeline `desktop:exe:c`), Verteilen nach Smoke |
 
 **UI:** Electron öffnet **Next auf Port 3341** (Messenger-Dashboard) — **nicht** die Lite-UI (`ui/index.html` am API-Port). Intern startet `main.cjs` API (:3342) + `frontend` `dev:messenger:localhost` (:3341), analog zu `npm run dm`.
 
@@ -60,3 +60,32 @@ Ausgabe: **`exports/messenger-desktop-exe/Morgendrot-Messenger-Portable.exe`**
 ## Nicht-Ziel jetzt (Scheibe C)
 
 Code-Signing · Auto-Update · NSIS-Installer ohne Node · Einbettung kompletter Node-Runtime · Verteilen an Tester ohne Repo.
+
+## EXE C — Production-Standalone (iota-messenger only)
+
+Ziel: **kein Repo nötig** zur Laufzeit. Bundle = Next **`output: 'standalone'`** + pruned Backend (ohne Vitest/ESLint/Dev-Tools). Kein `app.asar` (Dep-Mismatch vermeiden).
+
+Build:
+
+```bash
+npm run desktop:exe:c
+```
+
+(`prepare:desktop:exe:c` → `scripts/prepare-exe-c-next-bundle.mjs` → `exports/iota-messenger-exe-c-prod`)
+
+Artefakt (lokal):
+
+- `exports/messenger-desktop-exe-c-v11/win-unpacked/IOTA-Messenger.exe` (zum Testen)
+- Portable: `exports/messenger-desktop-exe-c-v11/IOTA-Messenger-Standalone-Portable.exe`
+
+**Verteilen:** GitHub Release-Tag **`exe-c-v11`** (Asset `IOTA-Messenger-Standalone-Portable.exe`) — **nicht** die EXE ins Git committen.
+
+Hinweise:
+
+- Nutzerdaten: **`%APPDATA%\Morgendrot-Messenger\`** — `.env` **bleibt erhalten**; Erststart aus iota-messenger-`.env.example`. Null-`PACKAGE_ID`/`MAILBOX_ID` werden aus dem Example nachgezogen (keine Secrets).
+- Build-Pflicht: **`NEXT_PUBLIC_PRODUCT_ID=iota-messenger`** (sonst Caps = Morgendrot → SOS/Handoff sichtbar).
+- Laufzeit: Next Production **:3341**, API :3342. Fenster: einmalige Navigation nach API+UI.
+- `asar: false` · Locales `de`/`en-US` · Bundle ohne TypeScript-Package/Maps.
+- Unpacked groß durch Electron-Runtime; Portable ~100 MB. Artefakt (lokal): **`…-exe-c-v11`**.
+- Alte `…-c-v2` … `…-c-v10` = Wegwerf. Edition: `MESSENGER_EDITION=iota-messenger`.
+- Einstellungen → IOTA: „Wo senden?“ / Gas über `shouldUseManagedNetworkSettings` (Edition = an).

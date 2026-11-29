@@ -179,7 +179,9 @@
     "clean": "node scripts/clean-cache.mjs",
     "clean:deep": "node scripts/clean-cache.mjs --deep",
     "pack:deploy": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pack-deploy-bundles.ps1",
-    "desktop:exe": "npm run dist:win-portable --prefix morgendrot-messenger-desktop"
+    "desktop:exe": "npm run dist:win-portable --prefix morgendrot-messenger-desktop",
+    "prepare:desktop:exe:c": "node scripts/prepare-exe-c-next-bundle.mjs",
+    "desktop:exe:c": "npm run prepare:desktop:exe:c && npm run dist:win-portable --prefix morgendrot-messenger-desktop-c"
   },
   "license": "AGPL-3.0-or-later",
   "devDependencies": {

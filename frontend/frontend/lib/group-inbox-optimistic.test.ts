@@ -81,4 +81,19 @@ describe('pickUnconfirmedMailboxOptimisticRows', () => {
     const overlay = pickInboxOverlayRowsForMerge([opt], [])
     expect(overlay.map((m) => m.id)).toContain(opt.id)
   })
+
+  it('pickInboxOverlayRowsForMerge behält local-kept nach Chain-Burn', () => {
+    const kept = {
+      id: 'local-kept:stealth:abc:1',
+      from: ME,
+      content: 'diskret',
+      timestamp: Date.now(),
+      encrypted: true,
+      source: 'mailbox' as const,
+      transports: ['internet' as const],
+      chainPurgeable: false,
+    }
+    const overlay = pickInboxOverlayRowsForMerge([kept], [])
+    expect(overlay.map((m) => m.id)).toContain(kept.id)
+  })
 })

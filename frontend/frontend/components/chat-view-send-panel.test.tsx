@@ -583,7 +583,8 @@ describe('ChatViewSendPanel (RTL smoke)', () => {
         })}
       />
     )
-    expect(screen.getByText(/Speicher auf der Chain/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Speicher auf der Chain/).length).toBeGreaterThan(0)
+    expect(screen.getByRole('option', { name: /Event — flüchtig/ })).toBeInTheDocument()
   })
 
   it('zeigt Abbrechen-Button während sending und ruft onCancelSend (§ H.1a)', () => {

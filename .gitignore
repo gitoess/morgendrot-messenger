@@ -121,5 +121,10 @@ exports/block2-handoff-smoke*
 # Vollständiger Messenger-Build (npm run bundle:messenger) – nicht ins Repo committen
 exports/Morgendrot-Messenger-standalone/
 exports/messenger-desktop-exe/
+# EXE-C Production / Portable-Builds (reproduzierbar via npm run desktop:exe:c)
+exports/iota-messenger-exe-c-prod/
+exports/iota-messenger-exe-c-bundle/
+exports/messenger-desktop-exe-c/
+exports/messenger-desktop-exe-c-*/
 # Next.js Smartphone-Bundle (npm run bundle:standalone-smartphone)
 exports/morgendrot-standalone-smartphone/

@@ -1822,7 +1822,13 @@ export function ChatViewMainContent(c: ChatViewMainContentProps) {
           contactDetailAddress &&
           myAddress.trim() &&
           contactDetailAddress.trim().toLowerCase() === myAddress.trim().toLowerCase() ? (
-            <ChatViewMyWalletIdInline {...myDataPanelProps} variant="panel" hideTelegram />
+            <ChatViewMyWalletIdInline
+              {...myDataPanelProps}
+              variant="panel"
+              hideTelegram
+              hideAddress
+              peeringCollapsed
+            />
           ) : undefined
         }
         onInsertVisitenkarteMessage={

@@ -96,6 +96,6 @@ describe('contact-mailbox-slots', () => {
     const opts = buildSendMailboxTargetOptions(undefined, undefined, WALLET)
     const server = opts.find((o) => o.value === 'server')
     expect(server?.objectId).toBe(srv)
-    expect(server?.label).toMatch(/Hauptpostfach \(Messenger\/Shared\)/)
+    expect(server?.label).toMatch(/Hauptpostfach \(Shared \/ Deployment\)/)
   })
 })

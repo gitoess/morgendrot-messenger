@@ -17,6 +17,7 @@ import { ChatViewVisitenkarteShare } from '@/frontend/components/chat-view-visit
 import { ContactAvatarEditor } from '@/frontend/components/contact-avatar-editor'
 import { readActiveSendMailbox } from '@/frontend/lib/my-mailbox-active'
 import { readCachedServerMailboxObjectId } from '@/frontend/lib/my-private-mailbox-store'
+import { resolvePrivateMailboxForShare } from '@/frontend/lib/resolve-private-mailbox-for-share'
 
 export type ChatViewSelfProfileDialogProps = ChatViewMyWalletIdInlineProps & {
   open: boolean
@@ -35,10 +36,11 @@ export function ChatViewSelfProfileDialog(p: ChatViewSelfProfileDialogProps) {
 
   const infoSections = useMemo(() => {
     const active = readActiveSendMailbox()
+    const shareMb = resolvePrivateMailboxForShare()
     return buildSelfInfoSections({
       myAddress: walletProps.myAddressLine,
       serverMailboxId: readCachedServerMailboxObjectId() || undefined,
-      privateMailboxId: active.kind === 'private' ? active.objectId : undefined,
+      privateMailboxId: shareMb.objectId || undefined,
       teamMailboxId: active.kind === 'team' ? active.objectId : undefined,
       packageId,
       telegramChatId: walletProps.myTelegramChatId ?? undefined,
@@ -47,14 +49,16 @@ export function ChatViewSelfProfileDialog(p: ChatViewSelfProfileDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md gap-4 sm:max-w-md">
+      <DialogContent className="max-h-[90vh] max-w-md gap-4 overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Ich</DialogTitle>
           <DialogDescription>
-            Kontakt-ID, Peering, Visitenkarte und Mailbox-/Package-IDs — ohne in den Einstellungen zu suchen.
+            Deine ID und Peering. Visitenkarte zugeklappt; Mailbox-IDs weiter unten.
           </DialogDescription>
         </DialogHeader>
-        {valid ? <ChatViewMyWalletIdInline {...walletProps} variant="panel" /> : null}
+        {valid ? (
+          <ChatViewMyWalletIdInline {...walletProps} variant="panel" peeringCollapsed />
+        ) : null}
 
         {valid ? <ContactAvatarEditor address={myAddr} label="Ich" /> : null}
 
