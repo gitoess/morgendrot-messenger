@@ -1,0 +1,12 @@
+[package]
+name = "state_nft"
+version = "0.0.1"
+# Variante A — lebende Zustands-NFTs (eigenes Package).
+# ImageNFT (morgendrot_nft) und messaging (move-test) bleiben unberührt.
+# Erstes Publish: published-at weglassen; Adresse nach Deploy setzen.
+
+[dependencies]
+Iota = { git = "https://github.com/iotaledger/iota.git", subdir = "crates/iota-framework/packages/iota-framework", rev = "testnet" }
+
+[addresses]
+state_nft = "0x0"

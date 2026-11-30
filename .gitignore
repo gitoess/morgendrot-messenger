@@ -98,8 +98,9 @@ tools/ffmpeg/bin/*.exe
 exports/**/.env
 exports/**/config.json
 exports/**/template*.json
-# Move-Build-Artefakte (reproduzierbar per `sui move build`)
+# Move-Build-Artefakte (reproduzierbar per `sui move build` / `iota move build`)
 move-test/build/
+move-state-nft/build/
 
 # Move-Build-Artefakte in Export-Bäumen (groß, reproduzierbar per build)
 exports/**/move-test/build/

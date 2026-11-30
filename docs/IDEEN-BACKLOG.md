@@ -297,9 +297,9 @@ Siehe ``docs/NFT-SEND-TO-CONTACT-KRITIK.md``. Orchestrierung Mint+Transfer+E2EE-
 
 ## Zustands-NFTs (Move) — Konzept 2026-11-30
 
-**Status:** Parkplatz / Konzept — **kein** Big-Bang neben ImageNFT. Evidence-`image_data` bleibt unveränderlich.
+**Status:** **A.1 Ist (Move)** — Package `move-state-nft/` (`state_nft::state_nft`); `npm run test:move:state-nft` (5 PASS). **A.2 UI/Lab** noch nicht. Evidence-`image_data` / ImageNFT bleiben unveränderlich; `messaging` unberührt.
 
-**Einzeiler (User 2026-11-30):** Lebende / veränderbare NFTs — **Dynamic NFT Update:** Besitzer aktualisiert Payload/Spielstand/Nachtrags-Status auf **bestehender Object-ID** via Move `&mut`, inkl. On-Chain-Historie (Events). **Urteil jetzt:** geparkt — neues Move-Modul + Galerie/UI + Caps; ImageNFT unverändert lassen; PC-Stabilität / kein Parallel-Big-Bang. Start nur mit Go → Variante A unten.
+**Einzeiler (User 2026-11-30 → Go A.1):** Lebende / veränderbare NFTs — Owner aktualisiert Payload/Spielstand auf **bestehender Object-ID** via `&mut` + Events. **Leitplanke:** eigenes Package (nicht ImageNFT, nicht Mailbox-Upgrade).
 
 ### Zielbilder
 
@@ -323,8 +323,8 @@ Mehrfach-Stempelkarten/Tickets mit Zähler, Wartungs-/Kilometer-Nachweise, Teil-
 - Kompakter State: `state_value: u64`, `status_code: u8`, `note: vector<u8>` ≤ 512 B — **keine** unbegrenzten Historie-Vektoren; Historie = Events.
 - Neuer StructType **neben** ImageNFT (Galerie-Query erweitern), nicht ImageNFT umbauen.
 
-### Nächster Schritt (wenn Go)
+### Schritte
 
-1. Dünne Move-Skizze + Event-Shape (Variante A).  
-2. Evidence-Detail: ein Action-Button + nach TX Lab neu laden.  
-3. Kein Wallet im Iframe; Caps/Tests wie ImageNFT-Mint.
+1. **A.1** Move + Tests — **Ist** (`mint` / `update_state` / `update_ui` / `burn`; Caps ui≤16000, note≤512).  
+2. **A.2** (erst nach Go): schlanke Lab/Galerie-Ansicht+Edit **< 300 Zeilen**; kein Wallet im Iframe.  
+3. Publish/Package-ID erst wenn A.2 oder Live-Smoke braucht.
