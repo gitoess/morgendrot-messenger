@@ -1,6 +1,6 @@
 # Security-Claims-Check (Ist vs. Marketing-Text)
 
-**Stand:** 2026-11-26 (C1.6 Opt-in **nur 1:1**; Vault-Sidecars + H.23 B2 + Lock/Purge)  
+**Stand:** 2026-11-30 (SEC.1–4 Scheibe + C1.6 Opt-in **nur 1:1**; Vault-Sidecars + H.23 B2 + Lock/Purge)  
 **Kontext:** ImageNFT-/Chat-Passphrase + Session-Epoch + Team-Key + NFT-Schlüsselkarte + optional Double Ratchet.  
 **Nutzer-Anleitung:** `docs/ANLEITUNG-PRIVACY-VAULT-SCHLUESSELKARTE.md` · Spec `docs/MESSENGER-DOUBLE-RATCHET-C1-SPEC.md`
 
@@ -9,7 +9,9 @@
 | **Double Ratchet / Forward Secrecy** | **Default:** Session Keys+ (ECDH → AES-GCM, `keyEpoch`). **Opt-in (C1.6):** nur **1:1**-Direktchat-⋮ → innere `RATCHET_V3` bei Direct-Enc (beide Seiten Flag). **Gruppen:** kein Toggle (Team-Key). **Kein** Produktiv-Default; FS-pro-Msg **nicht** als Marketing-Claim. | **Teilweise** — Experiment verdrahtet; Default unverändert Session Keys+. |
 | **Asynchrone Dead-Drop, Discovery-Tags, rotierende Outboxes** | Feste `MAILBOX_ID` / Package-IDs; DFs unter Mailbox; Enc/Klartext auch als **Event** (kein DF). Event-Empfang ≠ Mailbox-Inbox (H.22 Rest). | **Nur teilweise.** Keine rotierenden Outboxes. |
 | **Handshake mit Decoys** | Ohne Decoy-Rauschen | **Stimmt nicht.** |
-| **Lokale Schlüsselableitung (HW-Fragment + Passphrase, nur RAM)** | Vault PBKDF2+AES-GCM auf Disk; ECDH im Vault | **Teilweise.** Kein HW-Fragment; Seed kann verschlüsselt auf Disk liegen. |
+| **Lokale Schlüsselableitung (HW-Fragment + Passphrase, nur RAM)** | Vault PBKDF2+AES-GCM auf Disk; ECDH im Vault; **AES Session-Keys** (`deriveAesGcmKey` / `deriveSessionAesGcmKey`) **`extractable: false`** (SEC.3). ECDH-Private für Vault-Backup weiterhin exportierbar (bewusst). | **Teilweise.** Kein HW-Fragment; Seed kann verschlüsselt auf Disk liegen; AES nicht raw-exportierbar. |
+| **CSP / XSS-Härtung** | **SEC.1:** `Content-Security-Policy-Report-Only` in Next-Headers + EXE-C Electron — **noch kein Enforce** | **Teilweise.** Report-Only = Beobachtung; Enforce nach Audit. |
+| **Idle Vault-Lock** | **SEC.2 Ist:** Einstellung Idle 5–60 Min (Default **aus**); F5/PWA-Hintergrund separat | **Teilweise.** Opt-in Idle; Soft-Pause ≠ Hard-Lock. |
 | **Burn-on-read / object::delete** | Purge/Rebate; ImageNFT `burn` im Experiment; **Opt-in** „Nach Lesen löschen“ unter **Optionen → Chat · Sicherheit** (nur Modus; Vorschlag + Bestätigung, kein Auto). Echter Burn: Zeilen-⋯ / Auswahl | **Teilweise.** Bewusstes Löschen / Opt-in-Hinweis. |
 | **Kein klassischer Server für Metadaten** | Direkt-RPC möglich; Boss optional | **Teilweise.** Fullnode sieht Queries; Boss kann Meta sehen. |
 
@@ -45,6 +47,15 @@
 
 Double Ratchet, Decoys, rotierende Outboxes, HW-Fragment — großer Architekturaufwand (**§ H.23** Option A + B1/B2 Ist; C1 erst nach 1-Gerät-Smoke und idealerweise 2-Geräte-Feldtest).
 
+## SEC-Scheibe 2026-11-30 (kurz)
+
+| Stufe | Ist |
+|-------|-----|
+| **SEC.1 CSP** | Report-Only Header (`scripts/csp-report-only.cjs`) — Next + EXE-C; Enforce **offen** |
+| **SEC.2 Idle-Lock** | Pref + Session-Hook + Settings-UI — Default aus |
+| **SEC.3 AES non-extractable** | Shared `deriveAesGcmKey` / `deriveSessionAesGcmKey` → `extractable: false`; Vitest angepasst |
+| **SEC.4 Claims** | dieses Dokument |
+
 ## Kurzfassung
 
-Der zitierte Text ist **Zielbild**. Ehrliche Ist-Stärken: getrenntes Messaging-ECDH, Vault, AES-GCM, Direkt-RPC, Purge, Passphrase-Kanäle, **manuelle Session-Epoch**, **opt-in Double Ratchet (C1.6, nur 1:1)**, Lock-Wipe lokaler Passphrase-Merker. Größte Lücke zum Text: **kein** Ratchet-Default / kein FS-pro-Msg-Marketing ohne Feld-PASS.
+Der zitierte Text ist **Zielbild**. Ehrliche Ist-Stärken: getrenntes Messaging-ECDH, Vault, AES-GCM (Session-AES non-extractable), Direkt-RPC, Purge, Passphrase-Kanäle, **manuelle Session-Epoch**, **opt-in Double Ratchet (C1.6, nur 1:1)**, Lock-Wipe lokaler Passphrase-Merker, CSP Report-Only. Größte Lücke zum Text: **kein** Ratchet-Default / kein FS-pro-Msg-Marketing ohne Feld-PASS; CSP noch nicht Enforce.

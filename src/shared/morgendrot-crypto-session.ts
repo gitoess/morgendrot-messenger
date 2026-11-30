@@ -59,7 +59,8 @@ export async function deriveSessionAesGcmKey(
     },
     baseKey,
     { name: 'AES-GCM', length: 256 },
-    true,
+    /** SEC.3: Session-AES non-extractable — kein exportKey('raw') mehr. */
+    false,
     ['encrypt', 'decrypt']
   );
 }

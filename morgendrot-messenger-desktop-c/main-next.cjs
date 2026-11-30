@@ -8,12 +8,13 @@
  * - Ein Fenster, einmalige Navigation (kein Splash-Reload-Loop)
  */
 
-const { app, BrowserWindow, dialog } = require('electron');
+const { app, BrowserWindow, dialog, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const { spawn, execFileSync } = require('child_process');
+const { CSP_REPORT_ONLY } = require('../scripts/csp-report-only.cjs');
 
 const API_PORT = Number(process.env.API_PORT || 3342);
 const UI_PORT = Number(process.env.UI_PORT || 3341);
@@ -165,6 +166,19 @@ function stopPoll() {
   if (pollTimer) {
     clearInterval(pollTimer);
     pollTimer = null;
+  }
+}
+
+/** SEC.1: CSP Report-Only auf Antworten (Enforce später). */
+function installCspReportOnly() {
+  try {
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      const headers = { ...(details.responseHeaders || {}) }
+      headers['Content-Security-Policy-Report-Only'] = [CSP_REPORT_ONLY]
+      callback({ responseHeaders: headers })
+    })
+  } catch (e) {
+    console.warn('[exe-c] CSP Report-Only:', e && e.message ? e.message : e)
   }
 }
 
@@ -373,6 +387,7 @@ if (!gotLock) {
     }
   });
   app.whenReady().then(() => {
+    installCspReportOnly();
     bundleRoot = getBundleRoot();
     if (!fs.existsSync(bundleRoot)) {
       dialog.showErrorBox('IOTA Messenger', 'Bundle fehlt:\n' + bundleRoot);

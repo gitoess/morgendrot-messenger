@@ -48,6 +48,11 @@ import {
   type OfflineMailboxQueueListItem,
 } from '@/frontend/components/chat-view-pending-sends-button'
 import type { InboxFeedReadPort } from '@/frontend/features/messenger-ports'
+import {
+  morgPkgDeviceTitle,
+  morgPkgImportDisabled,
+  morgPkgImportTitle,
+} from '@/frontend/lib/morg-pkg-toolbar-labels'
 import type { MessagingPersistenceMode } from '@/frontend/lib/messaging-persistence-mode'
 import {
   inboxToolbarToolsForSendPath,
@@ -209,27 +214,6 @@ export type ChatViewInboxToolbarProps = InboxFeedReadPort & {
   notesActive?: boolean
   /** z. B. „Posteingang Funk“ — sonst „Posteingang“. */
   inboxHeading?: string
-}
-
-function morgPkgImportDisabled(apiStatus: ApiStatus | null): boolean {
-  return apiStatus?.locked === true
-}
-
-function morgPkgImportTitle(apiStatus: ApiStatus | null): string {
-  if (apiStatus?.locked) return 'Tresor entsperren, um .morg-pkg zu öffnen.'
-  if (apiStatus?.connected !== true) {
-    return 'Import starten: Tresor offen. Zum Entschlüsseln brauchst du Handshake/Connect mit dem Absender der Datei.'
-  }
-  return 'Verschlüsseltes .morg-pkg vom Partner in den lokalen Posteingang importieren.'
-}
-
-function morgPkgDeviceTitle(apiStatus: ApiStatus | null, busy: boolean): string {
-  if (busy) return 'Paket wird erstellt…'
-  if (apiStatus?.locked) return 'Tresor entsperren.'
-  if (!apiStatus?.connectedAddresses?.length) {
-    return 'Zuerst Partner verbinden (Handshake) — Export verschlüsselt für verbundenen 0x-Partner.'
-  }
-  return 'Partner gewählt → Dateien wählen → verschlüsseltes .morg-pkg zum Weitergeben.'
 }
 
 export function ChatViewInboxToolbar(p: ChatViewInboxToolbarProps) {

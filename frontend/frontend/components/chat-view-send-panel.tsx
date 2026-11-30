@@ -105,17 +105,15 @@ import {
   type LocalSttRecordingHandle,
 } from '@/frontend/lib/local-whisper-stt'
 import { parseMeshtasticNodeIdToNumber } from '@/frontend/lib/meshtastic-node-id'
-import {
-  meshtasticVisibleNodeLabel,
-  type MeshtasticVisibleNode,
-} from '@/frontend/lib/meshtastic-visible-nodes'
+import type { MeshtasticVisibleNode } from '@/frontend/lib/meshtastic-visible-nodes'
 import { meshtasticRadioChannelLabel } from '@/frontend/lib/meshtastic-radio-channels'
-import { filterMeshtasticVisibleNodes } from '@/frontend/lib/meshtastic-mesh-cache'
 import {
   MESHTASTIC_CHANNEL_INDEX_MAX,
   MESHTASTIC_CHANNEL_INDEX_MIN,
   normalizeMeshtasticChannelIndex,
 } from '@/frontend/lib/meshtastic-channel-index'
+import { MeshVisibleNodesPicker } from '@/frontend/components/mesh-visible-nodes-picker'
+import { dataTransferLooksLikeFileDrag } from '@/frontend/lib/data-transfer-file-drag'
 import type {
   AttachmentBarPort,
   ComposerDraftPort,
@@ -129,68 +127,6 @@ import {
   plaintextSendBlockedByCapabilitiesReason,
 } from '@/frontend/lib/messenger-capability-gates'
 const MESSAGE_PLACEHOLDER = 'Nachricht …'
-
-function MeshVisibleNodesPicker(p: {
-  nodes: readonly MeshtasticVisibleNode[]
-  selectedNodeId: string
-  onPick: (nodeId: string) => void
-  onBroadcast: () => void
-}) {
-  const [q, setQ] = useState('')
-  const filtered = useMemo(() => filterMeshtasticVisibleNodes(p.nodes, q), [p.nodes, q])
-  return (
-    <div>
-      <label className="mb-1 block text-xs font-medium text-foreground">
-        Direkt an sichtbaren Heltec / Node
-      </label>
-      <input
-        type="search"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Node suchen…"
-        className="mb-2 w-full rounded-lg border border-border bg-input px-3 py-1.5 text-xs"
-        aria-label="LoRa-Nodes suchen"
-      />
-      <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto overscroll-contain">
-        {filtered.map((n) => (
-          <button
-            key={n.nodeId}
-            type="button"
-            onClick={() => p.onPick(n.nodeId)}
-            className={cn(
-              'rounded-md border px-2 py-1 text-[11px] hover:bg-accent',
-              p.selectedNodeId.trim() === n.nodeId
-                ? 'border-sky-500 bg-sky-500/15'
-                : 'border-border bg-background'
-            )}
-          >
-            {meshtasticVisibleNodeLabel(n)}
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={p.onBroadcast}
-          className="rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent"
-        >
-          An alle
-        </button>
-      </div>
-      {filtered.length === 0 ? (
-        <p className="mt-1 text-[11px] text-muted-foreground">Keine Treffer.</p>
-      ) : null}
-    </div>
-  )
-}
-
-/** Nur echte Datei-Drags vom OS — sonst kein preventDefault auf dragOver (stört vertikales Scrollen auf dem Handy). */
-function dataTransferLooksLikeFileDrag(dt: DataTransfer | null): boolean {
-  if (!dt?.types?.length) return false
-  try {
-    return Array.from(dt.types).includes('Files')
-  } catch {
-    return false
-  }
-}
 
 export type ChatViewSendPanelProps = AttachmentBarPort &
   ComposerDraftPort &

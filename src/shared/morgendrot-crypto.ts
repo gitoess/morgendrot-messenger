@@ -55,7 +55,8 @@ export async function deriveAesGcmKey(sharedSecret: Uint8Array): Promise<CryptoK
     },
     baseKey,
     { name: 'AES-GCM', length: 256 },
-    true,
+    /** SEC.3: AES Session-Keys nicht exportierbar (ECDH-Backup bleibt separat extractable). */
+    false,
     ['encrypt', 'decrypt']
   );
 }

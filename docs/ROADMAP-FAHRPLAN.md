@@ -53,18 +53,18 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 | **H.24** Package-UI | **Später** | Expertenmodus reicht PC; Multi-Package = Inbox-Namespaces |
 | **EXE Scheibe C** (Standalone zum Verteilen) | **Ist** (2026-11-30, v12) | Production-Standalone + pruned Backend; Nutzerdaten `%APPDATA%\Morgendrot-Messenger\`; Release-Tag `exe-c-v12` (kein Binary im Git) |
 
-**Nächste PC-Arbeit:** ~~F0 + Stealth-Purge + EXE C v12 + F1 Inventar~~ **Ist**. **Security-Scheibe SEC** (CSP → Vault-Auto-Lock → AES non-extractable → Claims) parallel möglich, ohne Handy/Phase-2. **F2** nur nach Go. Spec **`docs/STEALTH-SLOT-TAG-SPEC.md`**.
+**Nächste PC-Arbeit:** ~~F0 + Stealth-Purge + EXE C v12 + F1 + SEC.1–4 Report-Only + F2 Preview/Modes~~ **Ist**. **CSP Enforce** erst nach Audit/Go. Weitere **F2**-Splits nur nach Go. Spec **`docs/STEALTH-SLOT-TAG-SPEC.md`**.
 
 ### SEC · Browser-/Messenger-Härtung (User 2026-11-30 — Reihenfolge fest)
 
 | Stufe | Inhalt | Gate | Wann |
 |-------|--------|------|------|
-| **SEC.1 CSP** | `Content-Security-Policy-Report-Only` → Enforce in `next.config` + Electron-Fenster; Audit HTML-Sinks / Inline-Scripts | Report-Only grün, dann Enforce; keine Feature-Wildwuchs | **als Nächstes** (risikoarm, PC) |
-| **SEC.2 Vault-Auto-Lock** | Idle-Timeout + weniger Klartext in `localStorage` | manuell + kurze Tests | nach SEC.1 |
-| **SEC.3 AES Session-Keys** | Abgeleitete Keys RAM `extractable: false`; ECDH-Backup/Unlock **erst** wenn Pfad klar | Vitest Crypto-Pfad | nach SEC.2 |
-| **SEC.4 Claims** | `docs/SECURITY-CLAIMS-CHECK-2026-11.md` Grenzen ehrlich nachziehen | Review | mit/nach SEC.3 |
+| **SEC.1 CSP** | `Content-Security-Policy-Report-Only` in `next.config` + EXE-C Electron (`scripts/csp-report-only.cjs`) | Report-Only ausgeliefert; **Enforce offen** | **Ist** Report-Only |
+| **SEC.2 Vault-Auto-Lock** | Idle-Timeout Pref (Default aus) + Session-Hook + Settings | Pref-Tests | **Ist** |
+| **SEC.3 AES Session-Keys** | `deriveAesGcmKey` / `deriveSessionAesGcmKey` → `extractable: false`; ECDH-Backup weiter extractable | Vitest Session-Crypto | **Ist** (AES) |
+| **SEC.4 Claims** | `docs/SECURITY-CLAIMS-CHECK-2026-11.md` nachgezogen | Review | **Ist** |
 
-**Nicht:** Security als Big-Bang parallel zu F2-Splits oder Handy-Phase.
+**Nicht:** CSP Enforce ohne Audit; Security-Big-Bang parallel zu Handy-Phase.
 
 **Chat-Modell (Ist, nicht Bug):** Sidebar-Zeile = **Kontakt/Gruppe**, nicht „IOTA-Kanal“. Ein Kontakt mit Label „test iota“ + verknüpfter Telegram-Chat-ID zeigt **Telegram- und IOTA-Zeilen im selben Thread** (Sendepfad **Alle**). Filter: Kopf **IOTA** / **Telegram** / **Funk** blendet Quellen. Untertitel zeigt passende Kanäle (`IOTA · Telegram`). Handbuch Sendepfad-Tabelle.
 
@@ -74,9 +74,9 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 
 | Stufe | Inhalt | Gate | Wann |
 |-------|--------|------|------|
-| **F0 Secrets** | Zero-Leak: `.gitignore` / Tracked Secrets / `NEXT_PUBLIC_*` / Release-Skripte / Desktop-Bundle — **nur Report** | manuell + ggf. kleines Check-Script; kein Refactor | **als Nächstes nach Merge** (risikoarm) |
+| **F0 Secrets** | Zero-Leak: `.gitignore` + `npm run check:secrets` → `docs/F0-SECRETS-REPORT.*` | Script grün; kein Refactor | **Ist** |
 | **F1 Inventar** | Liste Dateien ≫~300 Zeilen + Verdacht tot/Alt-Kommentar; **kein** Split | Text-Report an User | **Ist** `docs/F1-INVENTAR-REPORT.md` (2026-11-29) |
-| **F2 Split** | Nur nach User-**„Go“** (oder explizit „3 größte UI“): 1–3 Dateien/Paket; reine UI/Helfer-Extraktion | `lint` · `tsc --noEmit` · **`npm run test:unit`** (volle Suite — **nicht** hart „88/88“, das ist H.15-Desk) · betroffene Smokes | nach Go |
+| **F2 Split** | Paket 1–3 (2026-11-30): Evidence-Preview/Modes · Mesh-Picker/Drag/Evidence-Helfer · CopyRow/Hex/Plain-UI/morg-pkg-Labels; weitere nur nach Go | `lint` · `tsc` · betroffene Tests | **Teil-Ist** (3 Pakete) |
 | **F3 Bericht** | Secrets-Ergebnis · Splits Vorher/Nachher · CI grün | kurz, ehrlich | pro Paket |
 
 **Nicht:** Wallet-/H.25a-Freeze anfassen; Mesh-Kern + UI-Split in derselben Woche; Secrets „wegrefactoren“ ohne Go; Big-Bang `chat-view`/`handle-send`.
@@ -85,13 +85,13 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 
 | Scheibe | Urteil | Inhalt (verbessert) |
 |---------|--------|---------------------|
-| **1 F0-Härtung** | **Jetzt / risikoarm** | `.morgendrot-secrets*` + lokale `exports/`-Smoke/ZIPs ignorieren (**README bleibt**); `ffplay`/`ffprobe` aus Tracking; `env/roles/*` Templates OK; `monitor.env` = öffentliche Chain-IDs |
+| **1 F0-Härtung** | **Ist** | `.gitignore` + `npm run check:secrets`; Templates `env/roles/*` OK; EXE-C-Bäume ignoriert |
 | **2 Stealth-Abschluss** | **Ist** | ⋯ → „Von Chain löschen“ → `purge_stealth_entry`; Sender+Empfänger; optional (kein Auto). Event bei Burn-Pref **ausgeblendet**. Wall-Clock gestrichen. |
 | **3 EXE C** | **Ist v12** | `npm run desktop:exe:c` → Portable; Bundle ohne persönliche Secrets; Edition-Caps + Gas/Mainnet; GitHub Release `exe-c-v12` (Asset, nicht Repo). |
 
 ### C · Geparkt (nach B / nicht jetzt)
 
-**H.19** Forensic · **H.21** Kurier · **M4e-Schubladen-UX** (ganz hinten) · **H.18 Codec2** · **Vault ID-Snapshot** · H.12 · H.24 · H.26 Alarmgruppe · H.30 · H.37 · C1-Default · C1 Gerätewechsel-Backup · Delayed-Upload · H.25a Outdoor · H.3 Mesh · Linkify · F2-Splits (warten auf Go nach F1).
+**H.19** Forensic · **H.21** Kurier · **M4e-Schubladen-UX** (ganz hinten) · **H.18 Codec2** · **Vault ID-Snapshot** · H.12 · H.24 · H.26 Alarmgruppe · H.30 · H.37 · C1-Default · C1 Gerätewechsel-Backup · Delayed-Upload · H.25a Outdoor · H.3 Mesh · Linkify · CSP **Enforce** · weitere F2-Splits (nach Go).
 
 ### D · Ganz hinten (User 2026-11-27 — nicht anfassen)
 

@@ -3,7 +3,7 @@
 **Stand:** 2026-11-29  
 **Scope:** eigene Quelldateien unter `src/`, `frontend/frontend/`, `frontend/app/`, `packages/`, `scripts/`, `tools/`  
 **Ausgeschlossen:** `node_modules/`, `.next/`, `exports/`, `dist/`, `coverage/`, `*.test.*` / `*.spec.*`  
-**Regel:** kein Code-Split hier — wartet auf User-**Go** für F2 (oder EXE-C-Nachzug).
+**Regel:** Inventar lesend. **F2 Teil-Ist 2026-11-30:** Paket 1–3 — Evidence-Preview/Modes; Mesh-Picker/Drag/Evidence-Helfer; `settings-copy-row` + `iota-hex-input` + `chat-message-plain-ui` + `morg-pkg-toolbar-labels`. Weitere Splits nur nach Go.
 
 ---
 

@@ -21,15 +21,26 @@ describe('morgendrot-crypto-session (H.23 A1)', () => {
     expect(ab).toContain('morgendrot-session-v2:');
   });
 
-  it('Session-Key unterscheidet sich von epoch und v1-Info', async () => {
+  it('Session-Key unterscheidet sich von epoch (non-extractable)', async () => {
     const a = await generateKeyPair(true);
     const b = await generateKeyPair(true);
     const secret = await deriveSharedSecret(a.privateKey, b.pubRaw);
     const k0 = await deriveSessionAesGcmKey(secret, PEER_A, PEER_B, 0);
     const k1 = await deriveSessionAesGcmKey(secret, PEER_A, PEER_B, 1);
-    const raw0 = new Uint8Array(await crypto.subtle.exportKey('raw', k0));
-    const raw1 = new Uint8Array(await crypto.subtle.exportKey('raw', k1));
-    expect(Buffer.compare(raw0, raw1)).not.toBe(0);
+    expect(k0.extractable).toBe(false);
+    expect(k1.extractable).toBe(false);
+    await expect(crypto.subtle.exportKey('raw', k0)).rejects.toThrow();
+    const aad0 = serializeMorgMsgAad({
+      v: 2,
+      cs: 1,
+      epoch: 0,
+      skid: '00000000',
+      msgId: 'epoch-diff',
+      ts: 1,
+    });
+    const { iv, ciphertext } = await encryptSessionMessage(k0, 'probe', aad0);
+    await expect(decryptSessionMessage(k1, iv, ciphertext, aad0)).rejects.toThrow();
+    await expect(decryptSessionMessage(k0, iv, ciphertext, aad0)).resolves.toBe('probe');
   });
 
   it('encrypt/decrypt mit Envelope-AAD roundtrip', async () => {

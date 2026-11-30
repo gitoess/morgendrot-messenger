@@ -9,6 +9,7 @@
     "validate:ui": "node scripts/validate-ui-data.js",
     "check:pwa-desk": "node scripts/check-pwa-manual-desk.mjs",
     "check:pwa-desk:full": "node scripts/check-pwa-manual-desk.mjs --full",
+    "check:secrets": "node scripts/check-secrets-hygiene.mjs",
     "sync:handbook": "node scripts/sync-pwa-handbook.mjs",
     "sync:package-profiles": "node scripts/sync-package-profiles-manifest.mjs",
     "bundle:messenger": "tsx scripts/bundle-messenger-standalone.ts",

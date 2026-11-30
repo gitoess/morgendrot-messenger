@@ -46,6 +46,21 @@ import {
   explorerObjectUrlFromId,
   explorerTxUrlFromDigest,
 } from '@/frontend/lib/iota-tx-explorer-hint'
+import { EvidenceMediaPreview } from '@/frontend/components/evidence-media-preview'
+import {
+  ACT_MODE_IDS,
+  ALL_EVIDENCE_MODES,
+  BROWSE_MODE_IDS,
+  NFT_WALLET_MODES,
+  type EvidenceImageViewerMode,
+} from '@/frontend/components/evidence-image-viewer-modes'
+import {
+  galleryItemPreviewMime,
+  galleryPreviewIsRasterOrSvg,
+  metaFromDescription,
+  revokeAll,
+  revokeIfObjectUrl,
+} from '@/frontend/lib/evidence-image-viewer-helpers'
 import { MessengerNftInfoPanel } from '@/frontend/components/messenger-nft-info-panel'
 import { NftCardToolsSection } from '@/frontend/components/nft-card-tools-section'
 import { NftTimeLeasePanel } from '@/frontend/components/nft-time-lease-panel'
@@ -68,7 +83,6 @@ import {
   EVIDENCE_ATTR_KEY_MAX,
   EVIDENCE_ATTR_MAX_PAIRS,
   EVIDENCE_ATTR_VALUE_MAX,
-  unpackEvidenceDescription,
   type EvidenceAttrPair,
 } from '@/frontend/lib/evidence-image-attrs'
 import { getDirectIotaSessionSignerAddress } from '@/frontend/lib/direct-iota-mnemonic-session'
@@ -138,7 +152,7 @@ import {
   readNftOwnedSnapshot,
   writeNftOwnedSnapshot,
 } from '@/frontend/lib/nft-owned-snapshot'
-type Mode = 'object' | 'owner' | 'mint' | 'wire' | 'mailbox' | 'guthaben' | 'zeitkapsel'
+type Mode = EvidenceImageViewerMode
 
 type OwnerGalleryItem = EvidenceOwnerListItem & {
   previewUrl?: string
@@ -146,14 +160,6 @@ type OwnerGalleryItem = EvidenceOwnerListItem & {
   previewMime?: string
   attrs?: EvidenceAttrPair[]
   rememberedPass?: string
-}
-
-function galleryItemPreviewMime(it: OwnerGalleryItem): string {
-  return (it.previewMime || it.parsed?.mime || '').trim().toLowerCase()
-}
-
-function galleryPreviewIsRasterOrSvg(mime: string): boolean {
-  return isEvidenceRasterImageMime(mime) || mime === 'image/svg+xml'
 }
 
 type PreviewMeta = {
@@ -175,50 +181,8 @@ type PreviewMeta = {
   browserViewUrl?: string
 }
 
-function metaFromDescription(description?: string): { body?: string; attrs: EvidenceAttrPair[] } {
-  if (!description) return { attrs: [] }
-  const u = unpackEvidenceDescription(description)
-  return { body: u.body || undefined, attrs: u.attrs }
-}
-
-function isRevocableObjectUrl(u: string): boolean {
-  return u.startsWith('blob:') || u.startsWith('object:')
-}
-
-function revokeIfObjectUrl(u: string | null | undefined) {
-  if (!u || !isRevocableObjectUrl(u)) return
-  try {
-    URL.revokeObjectURL(u)
-  } catch {
-    /* ignore */
-  }
-}
-
-function revokeAll(urls: string[]) {
-  for (const u of urls) revokeIfObjectUrl(u)
-}
-
-const ALL_EVIDENCE_MODES: { id: Mode; label: string }[] = [
-  /** Kompaktbilder (MORG_COMPACT_IMG) aus geladenem Posteingang — kein E2EE-Scanner. */
-  { id: 'wire', label: 'Posteingang-Bilder' },
-  { id: 'mailbox', label: 'Chain-Text' },
-  /** Intern: eigene Galerie — UI-Button „Eigene NFT anzeigen“, kein Such-Tab. */
-  { id: 'owner', label: 'Eigene NFT anzeigen' },
-  { id: 'object', label: 'NFT Suche' },
-  { id: 'mint', label: 'Minten' },
-  /** Wie Hauptmenü „Gesichert hinter NFT“ — anlegen + verwalten, nicht nur Erstellen. */
-  { id: 'guthaben', label: 'NFT gesichert' },
-  /** NFT zeitlich verleihen (Escrow / Zurückholen). Leserecht = Composer „NFT-Leserecht“. */
-  { id: 'zeitkapsel', label: 'Verleihen / Zurückholen' },
-]
-
-/** Nur anschauen / suchen / laden — keine Mint-/Spend-Aktion. */
-const BROWSE_MODE_IDS: readonly Mode[] = ['wire', 'mailbox', 'owner', 'object']
-/** Aktives On-Chain-Handeln (Mint, Vault, Leihe). */
-const ACT_MODE_IDS: readonly Mode[] = ['mint', 'guthaben', 'zeitkapsel']
-
 /** Hauptmenü-Wallet: Galerie + getrennte Karten-Werkzeuge. */
-export const NFT_WALLET_MODES: Mode[] = ['owner', 'object', 'mint', 'guthaben', 'zeitkapsel']
+export { NFT_WALLET_MODES }
 
 export function ChatViewEvidenceImageViewerButton(p?: {
   triggerClassName?: string
@@ -1568,7 +1532,7 @@ export function ChatViewEvidenceImageViewerButton(p?: {
       )}
       <DialogContent
         showCloseButton={false}
-        className="flex max-h-[90vh] max-w-lg flex-col overflow-hidden p-0 sm:max-w-lg"
+        className="flex max-h-[92vh] max-w-[min(100%-2rem,72rem)] flex-col overflow-hidden p-0 sm:max-w-[min(96vw,72rem)]"
       >
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border/60 px-6 pb-3 pt-6">
           <DialogHeader className="flex-1 text-left">
@@ -2003,25 +1967,25 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                 />
                 <p className="text-[10px] text-muted-foreground">{EVIDENCE_MINT_FILE_HINT}</p>
                 {mintCoverPreviewUrl ? (
-                  <img
-                    src={mintCoverPreviewUrl}
-                    alt="Vorschaubild"
-                    className="mt-1 max-h-40 w-full rounded-md border border-border object-contain bg-muted/20"
-                  />
+                  <div className="mt-1">
+                    <EvidenceMediaPreview
+                      src={mintCoverPreviewUrl}
+                      mime="image/jpeg"
+                      alt="Vorschaubild"
+                    />
+                  </div>
                 ) : mintLocalPreviewUrl &&
-                  (isEvidenceRasterImageMime(mintContentType) || mintContentType === 'image/svg+xml') ? (
-                  <img
-                    src={mintLocalPreviewUrl}
-                    alt={mintFile?.name || 'Mint-Vorschau'}
-                    className="mt-1 max-h-40 w-full rounded-md border border-border object-contain bg-muted/20"
-                  />
-                ) : mintLocalPreviewUrl && mintContentType === 'text/html' ? (
-                  <iframe
-                    title="HTML-Mint-Vorschau"
-                    className="mt-1 h-40 w-full rounded-md border border-border bg-white"
-                    sandbox="allow-scripts"
-                    src={mintLocalPreviewUrl}
-                  />
+                  (isEvidenceRasterImageMime(mintContentType) ||
+                    mintContentType === 'image/svg+xml' ||
+                    mintContentType === 'text/html') ? (
+                  <div className="mt-1">
+                    <EvidenceMediaPreview
+                      src={mintLocalPreviewUrl}
+                      mime={mintContentType}
+                      alt={mintFile?.name || 'Mint-Vorschau'}
+                      title="HTML-Mint-Vorschau"
+                    />
+                  </div>
                 ) : mintFile && isEvidenceLabPayloadMime(mintContentType) ? (
                   <p className="mt-1 rounded-md border border-border/70 bg-muted/15 px-2 py-1.5 text-[11px] text-muted-foreground">
                     Lab-Datei <span className="font-mono text-foreground">{mintFile.name}</span> (
@@ -2753,12 +2717,14 @@ export function ChatViewEvidenceImageViewerButton(p?: {
               {previewUrl &&
               (isEvidenceRasterImageMime(meta.mime) ||
                 meta.mime === 'image/svg+xml' ||
-                meta.source === 'url') ? (
-                <img
+                meta.source === 'url' ||
+                meta.mime === 'text/html') ? (
+                <EvidenceMediaPreview
                   src={previewUrl}
+                  mime={meta.source === 'url' ? 'image/jpeg' : meta.mime}
                   alt={meta.name || 'On-Chain Evidenz-Bild'}
-                  className="max-h-52 w-full rounded-md border border-border object-contain bg-muted/20"
-                  onError={() => {
+                  title={meta.name || 'HTML-NFT'}
+                  onImgError={() => {
                     if (!meta.ipfsCid) return
                     const list = ipfsCidDisplayUrlFallbacks(meta.ipfsCid)
                     const next = urlGatewayIndex + 1
@@ -2772,13 +2738,6 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                     setPreviewUrl(list[next]!)
                     setInfo(`Gateway-Fallback ${next + 1}/${list.length}…`)
                   }}
-                />
-              ) : previewUrl && meta.mime === 'text/html' ? (
-                <iframe
-                  title={meta.name || 'HTML-NFT'}
-                  className="h-44 w-full rounded-md border border-border bg-white"
-                  sandbox="allow-scripts"
-                  src={previewUrl}
                 />
               ) : previewUrl && isEvidenceLabPayloadMime(meta.mime) ? (
                 <p className="rounded-md border border-border/70 bg-muted/15 px-2 py-2 text-[11px] text-muted-foreground">
