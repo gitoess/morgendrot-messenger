@@ -37,7 +37,6 @@ import {
 } from '@/frontend/lib/direct-iota-chain-context'
 import { isLikelyIotaHexId } from '@morgendrot/core/iota'
 import {
-  applyDirectIotaMnemonicSession,
   clearPersistedDirectIotaSessionSigner,
   clearDirectIotaSessionSigner,
   getDirectIotaSessionSignerAddress,
@@ -45,6 +44,7 @@ import {
   persistDirectIotaSessionSignerEncrypted,
   restoreDirectIotaSessionSignerFromEncryptedStorage,
 } from '@/frontend/lib/direct-iota-mnemonic-session'
+import { applySessionMnemonicFromUi } from '@/frontend/lib/direct-iota-vault-unlock-sync'
 import {
   applyDirectChatEcdhPrivateJwk,
   clearDirectChatEcdhKeyMaterial,
@@ -509,7 +509,7 @@ export function ChatViewPulseSettings({
                   className="h-8 text-xs"
                   disabled={busy !== null}
                   onClick={() => {
-                    const r = applyDirectIotaMnemonicSession(mnemoInput)
+                    const r = applySessionMnemonicFromUi(mnemoInput)
                     if (r.ok) {
                       setSessionAddr(r.address)
                       setMnemoInput('')
@@ -1031,7 +1031,7 @@ export function ChatViewPulseSettings({
                 className="h-8 text-xs"
                 disabled={busy !== null}
                 onClick={() => {
-                  const r = applyDirectIotaMnemonicSession(mnemoInput)
+                  const r = applySessionMnemonicFromUi(mnemoInput)
                   if (r.ok) {
                     setSessionAddr(r.address)
                     setMnemoInput('')

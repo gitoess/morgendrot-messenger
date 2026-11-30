@@ -4,6 +4,13 @@ Kurznotizen für spätere Phasen — **kein** Implementierungsversprechen.
 
 ---
 
+## Hygiene / ScanRepo (2026-11-30)
+
+- **Seed-UI an mehreren Stellen:** Legitim (Messenger-Tresor), kein Drainer. Session-Apply zentral über `applySessionMnemonicFromUi` (`direct-iota-vault-unlock-sync`). Shadow-Sweep = API-Sweep mit eigenem Mnemonic-Feld, kein Session-Apply. Später optional eine gemeinsame Tresor-Eingabe-Komponente — kein Big-Bang.
+- **Dead-Code:** Klare Zero-Ref-Stubs entfernt (2026-11-30). Weitere Orphans (lib-Shims → features/, unverdrahtete Panels) nur nach gezieltem Audit löschen.
+
+---
+
 ## Stealth-Mailbox (`slot_tag`) — Metadaten-Tarnung
 
 **Entscheidung 2026-11-28 (kritisch):** Zwei verschiedene Dinge:

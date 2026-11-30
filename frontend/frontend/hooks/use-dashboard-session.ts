@@ -359,8 +359,7 @@ export function useDashboardSession(options: UseDashboardSessionOptions) {
     return () => {
       cancelled = true
     }
-    // bewusst schmal: nur nach erstem Poll / Snapshot-Lock-Änderung
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- F5-Bootstrap
+    // bewusst schmal: nur nach erstem Poll / Snapshot-Lock-Änderung (F5-Bootstrap)
   }, [statusPollAttempted, apiSnapshot?.locked, apiSnapshot?.hasKeys])
 
   useEffect(() => {

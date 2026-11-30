@@ -9,11 +9,11 @@ import { sendMessage } from '@/frontend/lib/api/chat-commands'
 import type { MessagingPersistenceMode } from '@/frontend/lib/messaging-persistence-mode'
 import { revealVaultSignerImport } from '@/frontend/lib/api/vault-signer-import'
 import {
-  applyDirectIotaMnemonicSession,
   clearDirectIotaSessionSigner,
   getDirectIotaSessionSigner,
   getDirectIotaSessionSignerAddress,
 } from '@/frontend/lib/direct-iota-mnemonic-session'
+import { applySessionMnemonicFromUi } from '@/frontend/lib/direct-iota-vault-unlock-sync'
 import {
   enqueueRelayEnvelope,
   loadTxRelayQueue,
@@ -221,7 +221,7 @@ export function ChatViewRelaySubmitButton(p?: { hideMenuTrigger?: boolean }) {
     if (!signer || typeof signer.signPersonalMessage !== 'function') {
       const rawMn = mnemoInput.trim()
       if (rawMn) {
-        const applied = applyDirectIotaMnemonicSession(mnemoInput)
+        const applied = applySessionMnemonicFromUi(mnemoInput)
         if (!applied.ok) {
           setMsg(applied.error)
           setSignerHint(applied.error)
@@ -255,7 +255,7 @@ export function ChatViewRelaySubmitButton(p?: { hideMenuTrigger?: boolean }) {
           setShowManualSignerInput(true)
           return
         }
-        const applied = applyDirectIotaMnemonicSession(r.signerImport)
+        const applied = applySessionMnemonicFromUi(r.signerImport)
         if (!applied.ok) {
           setMsg(applied.error)
           setSignerHint(applied.error)
@@ -314,7 +314,7 @@ export function ChatViewRelaySubmitButton(p?: { hideMenuTrigger?: boolean }) {
       setShowManualSignerInput(true)
       return
     }
-    const applied = applyDirectIotaMnemonicSession(r.signerImport)
+    const applied = applySessionMnemonicFromUi(r.signerImport)
     if (!applied.ok) {
       setMsg(applied.error)
       setSignerHint(applied.error)

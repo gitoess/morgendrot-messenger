@@ -297,3 +297,11 @@ export async function syncDirectChatEcdhAfterVaultUnlock(opts: {
   if (r.ok) return { ok: true }
   return { ok: false, error: r.error ?? 'Chat-ECDH aus Vault nicht geladen.' }
 }
+
+/**
+ * UI-Einstieg Session-Signer (Mnemonic/Hex) — Pulse/Relay u. a. sollen hierüber gehen,
+ * nicht `applyDirectIotaMnemonicSession` streuen. Shadow-Sweep bleibt API-Pfad (kein Session-Apply).
+ */
+export function applySessionMnemonicFromUi(raw: string): ReturnType<typeof applyDirectIotaMnemonicSession> {
+  return applyDirectIotaMnemonicSession(raw)
+}
