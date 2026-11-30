@@ -53,18 +53,18 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 | **H.24** Package-UI | **Später** | Expertenmodus reicht PC; Multi-Package = Inbox-Namespaces |
 | **EXE Scheibe C** (Standalone zum Verteilen) | **Ist** (2026-11-30, v12) | Production-Standalone + pruned Backend; Nutzerdaten `%APPDATA%\Morgendrot-Messenger\`; Release-Tag `exe-c-v12` (kein Binary im Git) |
 
-**Nächste PC-Arbeit:** ~~F0 + Stealth-Purge + EXE C v12 + F1 + SEC.1–4 Report-Only + F2 Preview/Modes~~ **Ist**. **CSP Enforce** erst nach Audit/Go. Weitere **F2**-Splits nur nach Go. Spec **`docs/STEALTH-SLOT-TAG-SPEC.md`**.
+**Nächste PC-Arbeit:** ~~F0 + Stealth + EXE C v12 + F1 + SEC.1–4 + F2 Pakete~~ **Ist**. Weitere **F2**-Splits / CSP-Verschärfung (Nonce statt unsafe-inline) nur nach Go. Spec **`docs/STEALTH-SLOT-TAG-SPEC.md`**.
 
-### SEC · Browser-/Messenger-Härtung (User 2026-11-30 — Reihenfolge fest)
+### SEC · Browser-/Messenger-Härtung (User 2026-11-30 — **Scheibe abgeschlossen**)
 
 | Stufe | Inhalt | Gate | Wann |
 |-------|--------|------|------|
-| **SEC.1 CSP** | `Content-Security-Policy-Report-Only` in `next.config` + EXE-C Electron (`scripts/csp-report-only.cjs`) | Report-Only ausgeliefert; **Enforce offen** | **Ist** Report-Only |
+| **SEC.1 CSP** | **Enforce** Baseline in Next + EXE-C (`scripts/csp.cjs`); LAN `http:` + Vercel-Analytics-Dev; `frame-ancestors 'self'` | Statisches Audit + Policy-Fix vor Flip; kein report-uri-Telemetrie | **Ist** Enforce |
 | **SEC.2 Vault-Auto-Lock** | Idle-Timeout Pref (Default aus) + Session-Hook + Settings | Pref-Tests | **Ist** |
 | **SEC.3 AES Session-Keys** | `deriveAesGcmKey` / `deriveSessionAesGcmKey` → `extractable: false`; ECDH-Backup weiter extractable | Vitest Session-Crypto | **Ist** (AES) |
 | **SEC.4 Claims** | `docs/SECURITY-CLAIMS-CHECK-2026-11.md` nachgezogen | Review | **Ist** |
 
-**Nicht:** CSP Enforce ohne Audit; Security-Big-Bang parallel zu Handy-Phase.
+**Rest-Risiko (ehrlich):** CSP noch mit `'unsafe-inline'`/`'unsafe-eval'` — kein starker XSS-Schild; Verschärfung = eigene Scheibe. **Nicht:** Security-Big-Bang parallel zu Handy-Phase.
 
 **Chat-Modell (Ist, nicht Bug):** Sidebar-Zeile = **Kontakt/Gruppe**, nicht „IOTA-Kanal“. Ein Kontakt mit Label „test iota“ + verknüpfter Telegram-Chat-ID zeigt **Telegram- und IOTA-Zeilen im selben Thread** (Sendepfad **Alle**). Filter: Kopf **IOTA** / **Telegram** / **Funk** blendet Quellen. Untertitel zeigt passende Kanäle (`IOTA · Telegram`). Handbuch Sendepfad-Tabelle.
 
@@ -91,7 +91,7 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 
 ### C · Geparkt (nach B / nicht jetzt)
 
-**H.19** Forensic · **H.21** Kurier · **M4e-Schubladen-UX** (ganz hinten) · **H.18 Codec2** · **Vault ID-Snapshot** · H.12 · H.24 · H.26 Alarmgruppe · H.30 · H.37 · C1-Default · C1 Gerätewechsel-Backup · Delayed-Upload · H.25a Outdoor · H.3 Mesh · Linkify · CSP **Enforce** · weitere F2-Splits (nach Go) · **Lebende / veränderbare NFTs** (Dynamic Update: Owner mutiert Payload/Spielstand/Status auf bestehender Object-ID via Move `&mut` + Event-Historie — **nicht** ImageNFT umbauen; Konzept `docs/IDEEN-BACKLOG.md` § Zustands-NFTs; erst nach explizitem Go).
+**H.19** Forensic · **H.21** Kurier · **M4e-Schubladen-UX** (ganz hinten) · **H.18 Codec2** · **Vault ID-Snapshot** · H.12 · H.24 · H.26 Alarmgruppe · H.30 · H.37 · C1-Default · C1 Gerätewechsel-Backup · Delayed-Upload · H.25a Outdoor · H.3 Mesh · Linkify · CSP-**Nonce**/ohne unsafe-inline (nach SEC.1 Baseline) · weitere F2-Splits (nach Go) · **Lebende / veränderbare NFTs** (Dynamic Update: Owner mutiert Payload/Spielstand/Status auf bestehender Object-ID via Move `&mut` + Event-Historie — **nicht** ImageNFT umbauen; Konzept `docs/IDEEN-BACKLOG.md` § Zustands-NFTs; erst nach explizitem Go).
 
 ### D · Ganz hinten (User 2026-11-27 — nicht anfassen)
 

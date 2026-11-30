@@ -10,7 +10,7 @@
 | **Asynchrone Dead-Drop, Discovery-Tags, rotierende Outboxes** | Feste `MAILBOX_ID` / Package-IDs; DFs unter Mailbox; Enc/Klartext auch als **Event** (kein DF). Event-Empfang ≠ Mailbox-Inbox (H.22 Rest). | **Nur teilweise.** Keine rotierenden Outboxes. |
 | **Handshake mit Decoys** | Ohne Decoy-Rauschen | **Stimmt nicht.** |
 | **Lokale Schlüsselableitung (HW-Fragment + Passphrase, nur RAM)** | Vault PBKDF2+AES-GCM auf Disk; ECDH im Vault; **AES Session-Keys** (`deriveAesGcmKey` / `deriveSessionAesGcmKey`) **`extractable: false`** (SEC.3). ECDH-Private für Vault-Backup weiterhin exportierbar (bewusst). | **Teilweise.** Kein HW-Fragment; Seed kann verschlüsselt auf Disk liegen; AES nicht raw-exportierbar. |
-| **CSP / XSS-Härtung** | **SEC.1:** `Content-Security-Policy-Report-Only` in Next-Headers + EXE-C Electron — **noch kein Enforce** | **Teilweise.** Report-Only = Beobachtung; Enforce nach Audit. |
+| **CSP / XSS-Härtung** | **SEC.1 Ist:** `Content-Security-Policy` Enforce (Next + EXE-C, `scripts/csp.cjs`); `object-src 'none'`, `frame-ancestors 'self'`; LAN/`http:` + Vercel Analytics Dev erlaubt | **Teilweise.** Baseline Enforce; **kein** starker XSS-Schild solange `'unsafe-inline'`/`'unsafe-eval'`. Kein report-uri. |
 | **Idle Vault-Lock** | **SEC.2 Ist:** Einstellung Idle 5–60 Min (Default **aus**); F5/PWA-Hintergrund separat | **Teilweise.** Opt-in Idle; Soft-Pause ≠ Hard-Lock. |
 | **Burn-on-read / object::delete** | Purge/Rebate; ImageNFT `burn` im Experiment; **Opt-in** „Nach Lesen löschen“ unter **Optionen → Chat · Sicherheit** (nur Modus; Vorschlag + Bestätigung, kein Auto). Echter Burn: Zeilen-⋯ / Auswahl | **Teilweise.** Bewusstes Löschen / Opt-in-Hinweis. |
 | **Kein klassischer Server für Metadaten** | Direkt-RPC möglich; Boss optional | **Teilweise.** Fullnode sieht Queries; Boss kann Meta sehen. |
@@ -51,11 +51,11 @@ Double Ratchet, Decoys, rotierende Outboxes, HW-Fragment — großer Architektur
 
 | Stufe | Ist |
 |-------|-----|
-| **SEC.1 CSP** | Report-Only Header (`scripts/csp-report-only.cjs`) — Next + EXE-C; Enforce **offen** |
+| **SEC.1 CSP** | **Enforce** Baseline (`scripts/csp.cjs`) — Next + EXE-C; Rest: Nonce/ohne unsafe-* = spätere Scheibe |
 | **SEC.2 Idle-Lock** | Pref + Session-Hook + Settings-UI — Default aus |
 | **SEC.3 AES non-extractable** | Shared `deriveAesGcmKey` / `deriveSessionAesGcmKey` → `extractable: false`; Vitest angepasst |
 | **SEC.4 Claims** | dieses Dokument |
 
 ## Kurzfassung
 
-Der zitierte Text ist **Zielbild**. Ehrliche Ist-Stärken: getrenntes Messaging-ECDH, Vault, AES-GCM (Session-AES non-extractable), Direkt-RPC, Purge, Passphrase-Kanäle, **manuelle Session-Epoch**, **opt-in Double Ratchet (C1.6, nur 1:1)**, Lock-Wipe lokaler Passphrase-Merker, CSP Report-Only. Größte Lücke zum Text: **kein** Ratchet-Default / kein FS-pro-Msg-Marketing ohne Feld-PASS; CSP noch nicht Enforce.
+Der zitierte Text ist **Zielbild**. Ehrliche Ist-Stärken: getrenntes Messaging-ECDH, Vault, AES-GCM (Session-AES non-extractable), Direkt-RPC, Purge, Passphrase-Kanäle, **manuelle Session-Epoch**, **opt-in Double Ratchet (C1.6, nur 1:1)**, Lock-Wipe lokaler Passphrase-Merker, **CSP Baseline-Enforce**. Größte Lücke zum Text: **kein** Ratchet-Default / kein FS-pro-Msg-Marketing ohne Feld-PASS; CSP noch mit unsafe-inline/eval.

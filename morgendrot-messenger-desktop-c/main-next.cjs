@@ -14,7 +14,7 @@ const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const { spawn, execFileSync } = require('child_process');
-const { CSP_REPORT_ONLY } = require('../scripts/csp-report-only.cjs');
+const { CSP_ENFORCE } = require('../scripts/csp.cjs');
 
 const API_PORT = Number(process.env.API_PORT || 3342);
 const UI_PORT = Number(process.env.UI_PORT || 3341);
@@ -169,16 +169,16 @@ function stopPoll() {
   }
 }
 
-/** SEC.1: CSP Report-Only auf Antworten (Enforce später). */
-function installCspReportOnly() {
+/** SEC.1: CSP Enforce auf Antworten (Baseline, scripts/csp.cjs). */
+function installCspEnforce() {
   try {
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
       const headers = { ...(details.responseHeaders || {}) }
-      headers['Content-Security-Policy-Report-Only'] = [CSP_REPORT_ONLY]
+      headers['Content-Security-Policy'] = [CSP_ENFORCE]
       callback({ responseHeaders: headers })
     })
   } catch (e) {
-    console.warn('[exe-c] CSP Report-Only:', e && e.message ? e.message : e)
+    console.warn('[exe-c] CSP Enforce:', e && e.message ? e.message : e)
   }
 }
 
@@ -387,7 +387,7 @@ if (!gotLock) {
     }
   });
   app.whenReady().then(() => {
-    installCspReportOnly();
+    installCspEnforce();
     bundleRoot = getBundleRoot();
     if (!fs.existsSync(bundleRoot)) {
       dialog.showErrorBox('IOTA Messenger', 'Bundle fehlt:\n' + bundleRoot);

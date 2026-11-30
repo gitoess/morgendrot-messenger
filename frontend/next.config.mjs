@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const require = createRequire(import.meta.url)
 const { loadEnvConfig } = require('@next/env')
-const { CSP_REPORT_ONLY } = require('../scripts/csp-report-only.cjs')
+const { CSP_ENFORCE } = require('../scripts/csp.cjs')
 const isCapacitorExport = process.env.CAPACITOR_EXPORT === '1'
 /** EXE-C Production: `next build` → `.next/standalone` (nicht Capacitor-Export). */
 const isExeCStandalone = process.env.EXE_C_STANDALONE === '1' && !isCapacitorExport
@@ -136,7 +136,7 @@ const nextConfig = {
             },
           ]
         },
-        /** SW-Updates + SEC.1 CSP Report-Only (Enforce später nach Audit). */
+        /** SW-Updates + SEC.1 CSP Enforce (Baseline; siehe scripts/csp.cjs). */
         async headers() {
           return [
             {
@@ -147,8 +147,8 @@ const nextConfig = {
               source: '/:path*',
               headers: [
                 {
-                  key: 'Content-Security-Policy-Report-Only',
-                  value: CSP_REPORT_ONLY,
+                  key: 'Content-Security-Policy',
+                  value: CSP_ENFORCE,
                 },
               ],
             },
