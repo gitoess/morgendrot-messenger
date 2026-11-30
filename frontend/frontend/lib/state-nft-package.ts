@@ -5,8 +5,9 @@
 
 const HEX64 = /^0x[a-fA-F0-9]{64}$/i
 
-/** Leer bis erstes Publish — UI verlangt dann Paste / LS-Override. */
-export const STATE_NFT_PACKAGE_ID_DEFAULT = ''
+/** Testnet-Publish 2026-11-30 (`move-state-nft`). LS-Override bleibt möglich. */
+export const STATE_NFT_PACKAGE_ID_DEFAULT =
+  '0x162888ee4910b1ec9ca9adb84414fa868725981f77a45fd7fec15745d219de29'
 
 const LS_OVERRIDE = 'morgendrot.stateNft.packageId.v1'
 

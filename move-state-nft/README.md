@@ -19,13 +19,22 @@ Caps: `kind`≤64, `name`≤128, `ui_bytes`≤16000, `note`≤512. Historie = Ev
 npm run test:move:state-nft
 ```
 
+## Testnet (2026-11-30)
+
+| | |
+|--|--|
+| **Package-ID** | `0x162888ee4910b1ec9ca9adb84414fa868725981f77a45fd7fec15745d219de29` |
+| **UpgradeCap** | `0x9d5da1d27c1b23bf8277613c3174f273d8f826ff68fcb6b68fedbf2a6941464f` |
+| Netz | `testnet-grpc2` |
+
+Default in der App: `STATE_NFT_PACKAGE_ID_DEFAULT` (`state-nft-package.ts`). Optional Override: localStorage `morgendrot.stateNft.packageId.v1`.
+
 ## UI (A.2)
 
 Evidence-/NFT-Dialog → Handeln → **Zustands-NFT** (`StateNftPanel`).
-Package-ID nach Publish in die UI eintragen (localStorage `morgendrot.stateNft.packageId.v1`).
 
 ## Noch nicht
 
-- On-chain Publish / feste Default-Package-ID
 - Variante B (Shared + IssuerCap)
 - Owner-Galerie-Query parallel zu ImageNFT
+- Mainnet-Publish

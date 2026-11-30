@@ -327,4 +327,4 @@ Mehrfach-Stempelkarten/Tickets mit Zähler, Wartungs-/Kilometer-Nachweise, Teil-
 
 1. **A.1** Move + Tests — **Ist**.  
 2. **A.2** UI — **Ist** (Evidence-Tab „Zustands-NFT“; Create/Update/View; kein Wallet im Iframe).  
-3. **Als Nächstes:** `iota client publish` → Package-ID in UI speichern → Live-Smoke Mint/Update.
+3. **Testnet-Publish Ist** — Package `0x162888ee4910b1ec9ca9adb84414fa868725981f77a45fd7fec15745d219de29` (Default in App). **Als Nächstes:** Live-Smoke Mint/Update im Tab.
