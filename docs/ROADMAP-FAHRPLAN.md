@@ -91,7 +91,7 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 
 ### C · Geparkt (nach B / nicht jetzt)
 
-**H.19** Forensic · **H.21** Kurier · **M4e-Schubladen-UX** (ganz hinten) · **H.18 Codec2** · **Vault ID-Snapshot** · H.12 · H.24 · H.26 Alarmgruppe · H.30 · H.37 · C1-Default · C1 Gerätewechsel-Backup · Delayed-Upload · H.25a Outdoor · H.3 Mesh · Linkify · CSP **Enforce** · weitere F2-Splits (nach Go).
+**H.19** Forensic · **H.21** Kurier · **M4e-Schubladen-UX** (ganz hinten) · **H.18 Codec2** · **Vault ID-Snapshot** · H.12 · H.24 · H.26 Alarmgruppe · H.30 · H.37 · C1-Default · C1 Gerätewechsel-Backup · Delayed-Upload · H.25a Outdoor · H.3 Mesh · Linkify · CSP **Enforce** · weitere F2-Splits (nach Go) · **Lebende / veränderbare NFTs** (Dynamic Update: Owner mutiert Payload/Spielstand/Status auf bestehender Object-ID via Move `&mut` + Event-Historie — **nicht** ImageNFT umbauen; Konzept `docs/IDEEN-BACKLOG.md` § Zustands-NFTs; erst nach explizitem Go).
 
 ### D · Ganz hinten (User 2026-11-27 — nicht anfassen)
 

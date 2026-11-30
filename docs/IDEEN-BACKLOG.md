@@ -299,9 +299,11 @@ Siehe ``docs/NFT-SEND-TO-CONTACT-KRITIK.md``. Orchestrierung Mint+Transfer+E2EE-
 
 **Status:** Parkplatz / Konzept — **kein** Big-Bang neben ImageNFT. Evidence-`image_data` bleibt unveränderlich.
 
+**Einzeiler (User 2026-11-30):** Lebende / veränderbare NFTs — **Dynamic NFT Update:** Besitzer aktualisiert Payload/Spielstand/Nachtrags-Status auf **bestehender Object-ID** via Move `&mut`, inkl. On-Chain-Historie (Events). **Urteil jetzt:** geparkt — neues Move-Modul + Galerie/UI + Caps; ImageNFT unverändert lassen; PC-Stabilität / kein Parallel-Big-Bang. Start nur mit Go → Variante A unten.
+
 ### Zielbilder
 
-Mehrfach-Stempelkarten/Tickets mit Zähler, Wartungs-/Kilometer-Nachweise, Teil-Gutscheine, kollaborative Musik-/Daten-NFTs.
+Mehrfach-Stempelkarten/Tickets mit Zähler, Wartungs-/Kilometer-Nachweise, Teil-Gutscheine, kollaborative Musik-/Daten-NFTs; Spiele/Punkte mit Owner-Update.
 
 ### Zwei Schichten (Security First)
 
