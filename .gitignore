@@ -129,3 +129,6 @@ exports/messenger-desktop-exe-c/
 exports/messenger-desktop-exe-c-*/
 # Next.js Smartphone-Bundle (npm run bundle:standalone-smartphone)
 exports/morgendrot-standalone-smartphone/
+
+# Lokale Publish-Dumps
+move-state-nft-publish.json
