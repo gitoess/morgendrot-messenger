@@ -2,7 +2,7 @@
 
 > **Experimentelles Hobby-Projekt** — kein fertiges Produkt, keine Sicherheitsgarantien, kein Support, nicht für lebenskritische Einsätze. Nutzung auf eigene Gefahr.
 >
-> **EU-Nutzer:** nicht auf EU-„Chat Control“/Scanning ausgelegt. **Lizenz:** [AGPL-3.0](LICENSE) — kommerzielle Nutzung nur mit Erlaubnis → [COMMERCIAL-LICENSING.md](COMMERCIAL-LICENSING.md). Vollständig: [DISCLAIMER.md](DISCLAIMER.md) · Hobby-Releases: [docs/HOBBY-RELEASE-POLICY.md](docs/HOBBY-RELEASE-POLICY.md) · Sicherheitsmeldungen: [SECURITY.md](SECURITY.md).
+> **EU-Nutzer:** nicht auf EU-„Chat Control“/Scanning ausgelegt. **Lizenz:** [AGPL-3.0-or-later](LICENSE) (`NOTICE`) — Förder-/Community-Linie; **Dual-Licensing** für eigene kommerzielle Editionen → [COMMERCIAL-LICENSING.md](COMMERCIAL-LICENSING.md). Vollständig: [DISCLAIMER.md](DISCLAIMER.md) · Hobby-Releases: [docs/HOBBY-RELEASE-POLICY.md](docs/HOBBY-RELEASE-POLICY.md) · Sicherheitsmeldungen: [SECURITY.md](SECURITY.md).
 
 **Kurz:** Boss-geführtes Messenger-System für trainierte Teams und Solo/Wanderer: **LoRa/Meshtastic** im Feld, **IOTA Rebased** für Mailbox, Verankerung und **Delayed LoRa → Tangle** (keine volle TX über die Luft — Gateway/Queue). Handoff in **unter 20 Sekunden**. Helfer-UI: Funk zuerst, Chain-Experte ausgeblendet ([§ H.0-SIMPLE](docs/ROADMAP-FAHRPLAN.md), [Transport & IOTA](docs/TRANSPORT-AND-IOTA-LAYERS.md)).
 
@@ -39,7 +39,7 @@ Maintainer-Build lokal: `npm run package:hobby-release` (siehe CI [`.github/work
 | Ist | Ist nicht |
 |-----|-----------|
 | Einsatz- & Solo-Messenger (Boss-Handoff, LoRa-first) | Fertiges Produkt oder Signal-Ersatz |
-| Open Source (AGPL) für Hobby/Forschung/Selbsthost | Kommerzielle Nutzung ohne separate Erlaubnis |
+| Open Source (AGPL) für Hobby/Forschung/Selbsthost + Dual-Licensing | White-Label/SaaS ohne AGPL-Pflichten ohne kommerzielle Lizenz |
 | PWA + Node-Backend + optional APK (Capacitor) | Chat-Control-konform für EU-Massenmarkt |
 
 Positionierung & GitHub-About: [docs/POSITIONING.md](docs/POSITIONING.md) · [`.github/REPOSITORY-ABOUT.md`](.github/REPOSITORY-ABOUT.md)
@@ -78,7 +78,7 @@ Positionierung & GitHub-About: [docs/POSITIONING.md](docs/POSITIONING.md) · [`.
 
 **Inhalt (Repo):** Move-Package unter `move-test/`, Node/TS-Client unter `src/`. **LoRa-Bridge:** `lora-bridge/README.md`. **Hardware:** `hardware/README.md`.
 
-**Messenger-Bundles (Build im Repo):** `npm run bundle:messenger:standalone` → `exports/Morgendrot-Messenger-standalone` (Hobby/Plug-and-Play). **Standalone-APK (Android):** [`docs/STANDALONE-APK.md`](docs/STANDALONE-APK.md) — `cd frontend && npm run apk:debug:build` · Paket-ID `de.morgendrot.messenger`. **Eigenständiges Schwesterprodukt (Light):** [IOTA Messenger](https://github.com/gitoess/iota-messenger) (`de.iota.messenger`, ohne Boss/Handoff) — Abgrenzung: [`docs/PRODUCTS-OVERVIEW.md`](docs/PRODUCTS-OVERVIEW.md). Zusätzlich im Repo-Skript `bundle:messenger:sales` → Verkaufs-Bundle für **Hersteller/kommerzielle** Abgabe — **nicht** Teil der öffentlichen Hobby-Releases ([COMMERCIAL-LICENSING.md](COMMERCIAL-LICENSING.md)). **Wanderer/PWA:** `docs/WANDERER-STANDALONE-BUNDLE.md` · `npm run bundle:standalone-smartphone`. **Handoff:** Boss exportiert öffentliche `.env`/ZIP — Helfer importiert in der App ([docs/HANDOFF-IMPORT-UX.md](docs/HANDOFF-IMPORT-UX.md)); **Seed nur auf dem Gerät**, nie im Release-Medium.
+**Messenger-Bundles (Build im Repo):** `npm run bundle:messenger:standalone` → `exports/Morgendrot-Messenger-standalone` (Hobby/Plug-and-Play). **Standalone-APK (Android):** [`docs/STANDALONE-APK.md`](docs/STANDALONE-APK.md) — `cd frontend && npm run apk:debug:build` · Paket-ID `de.morgendrot.messenger`. **Eigenständiges Schwesterprodukt (Light):** IOTA Messenger (`de.iota.messenger`, **private** / proprietär; ohne Boss/Handoff) — Abgrenzung: [`docs/PRODUCTS-OVERVIEW.md`](docs/PRODUCTS-OVERVIEW.md). Zusätzlich im Repo-Skript `bundle:messenger:sales` → Verkaufs-Bundle für **Hersteller/kommerzielle** Abgabe — **nicht** Teil der öffentlichen Hobby-Releases ([COMMERCIAL-LICENSING.md](COMMERCIAL-LICENSING.md)). **Wanderer/PWA:** `docs/WANDERER-STANDALONE-BUNDLE.md` · `npm run bundle:standalone-smartphone`. **Handoff:** Boss exportiert öffentliche `.env`/ZIP — Helfer importiert in der App ([docs/HANDOFF-IMPORT-UX.md](docs/HANDOFF-IMPORT-UX.md)); **Seed nur auf dem Gerät**, nie im Release-Medium.
 
 **Zwei Web-UIs:** **`ui/`** = Boss-Werkstatt (Alpine, über den API-Server), **`frontend/`** = Kunden-Produkt (Next.js). Beide nutzen **`/api/*`**. Beim ersten **Entsperren** (Next + Lite): **Tresor öffnen**, **Seed importieren** (`SIGNER=sdk`) oder **Neu anlegen** — siehe **`docs/ONBOARDING-WALLET-UX-SPEC.md`** §2.2. **Messenger-Editionen** (`standalone` / `sales`) betreffen die **Export-Bundles** unter **`exports/`**, nicht die Wahl der Oberfläche. Festgelegte Rollen, URLs und Feature-Fokus: **`docs/DEV-START.md`** → Abschnitt *Zwei Oberflächen: Boss-Werkstatt und Kunden-Produkt*.
 

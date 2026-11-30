@@ -7,7 +7,7 @@
 ## Hobby-Release & Lizenz (öffentliche Außenwirkung)
 
 - **Experimentelles Hobby-Projekt** — kein fertiges Produkt (`DISCLAIMER.md`)
-- **Lizenz:** AGPL-3.0 — **kommerzielle Nutzung** nur mit Erlaubnis (`COMMERCIAL-LICENSING.md`)
+- **Lizenz:** **AGPL-3.0-or-later** (Förder-/Community-Linie) + **Dual-Licensing** für eigene kommerzielle Editionen (`COMMERCIAL-LICENSING.md`, `NOTICE`)
 - **GitHub Releases:** nur `standalone` + debug APK, **kein** Verkaufs-Bundle (`docs/HOBBY-RELEASE-POLICY.md`)
 - **Keine App Stores** — Sideload / direkter Download
 - **EU:** explizit nicht Chat-Control-konform positioniert

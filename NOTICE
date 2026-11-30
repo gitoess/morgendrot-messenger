@@ -1,10 +1,10 @@
 Morgendrot Messenger
-Copyright (C) 2024-2026 Morgendrot Project Contributors
+Copyright (c) 2024–2026 the copyright holders (gitoess / project authors).
 
-This software is licensed under the GNU Affero General Public License v3.0
-or later. See the LICENSE file for the full license text.
+This public distribution is licensed under the GNU Affero General Public License
+version 3 or later (AGPL-3.0-or-later). See the file LICENSE.
 
-Commercial use (sale, SaaS, paid deployments, white-label, etc.) requires
-separate written permission. See COMMERCIAL-LICENSING.md.
+Dual-licensing: the copyright holders may also offer this software (or derived
+editions) under a separate commercial license. See COMMERCIAL-LICENSING.md.
 
-Binary releases are experimental hobby builds without warranty. See DISCLAIMER.md.
+SPDX-License-Identifier: AGPL-3.0-or-later

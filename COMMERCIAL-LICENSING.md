@@ -1,37 +1,56 @@
-# Commercial licensing — Morgendrot Messenger
+# Commercial licensing & Dual-Licensing — Morgendrot Messenger
 
-**Stand:** 2026-07-08
+**Stand:** 2026-11-30  
+**Kein Rechtsrat** — Projektpolitik; bei Förderanträgen/Verträgen Anwalt hinzuziehen.
 
-## Non-commercial use (AGPL-3.0)
+---
 
-For **personal, hobby, research, education, and non-commercial community use**, this software is licensed under the **GNU Affero General Public License v3.0** (`LICENSE`).
+## 1. Öffentliche Linie (Förder-tauglich)
 
-You may study, modify, and redistribute under AGPL terms (including source availability when you offer a modified network service).
+Der **öffentliche** Code in diesem Repository steht unter der **GNU Affero General Public License v3.0 or later** (`LICENSE`, SPDX: `AGPL-3.0-or-later`).
 
-## Commercial use requires permission
+Das ist die Linie für **Hobby, Forschung, Community und Förderkontexte** (z. B. NLnet / EXIST-taugliche Open-Source-Anforderungen): Copyleft inkl. Netz-Nutzung (AGPL §13).
 
-**Commercial use** means any use primarily intended for **commercial advantage or monetary compensation**, including but not limited to:
+**Wichtig (ehrlich):** AGPL erlaubt auch **kommerzielle Nutzung**, sofern die AGPL-Pflichten erfüllt werden (u. a. Corresponding Source bei Netzwerkangebot). „Kommerziell“ ≠ automatisch verboten unter AGPL.
 
-- Selling the software or support as a product
-- Offering Morgendrot (or derivatives) as **SaaS** or managed hosting
-- Deploying for **paying customers** or contracted operations without AGPL compliance
-- **White-label** or rebranded distribution to third parties
-- Bundling with paid hardware/services where the messenger is a core deliverable
+---
 
-Such use requires a **separate written commercial license** from the copyright holder.
+## 2. Dual-Licensing (Urheber-Recht)
 
-The **`Morgendrot-Messenger-verkauf`** (`sales`) bundle in this repository is a **manufacturer/sales workflow** for licensed distribution — it is **not** part of public hobby releases on GitHub.
+Der/die **alleinige(n) Urheber** behalten sich vor, **dieselbe** Software (oder abgeleitete Editionen) **zusätzlich** unter einer **eigenen kommerziellen Lizenz** zu vertreiben — parallel zur AGPL-Ausgabe.
 
-## How to request a commercial license
+| Angebot | Für wen | Wirkung |
+|---------|---------|---------|
+| **AGPL-3.0-or-later** (dieses Repo) | Community / Förder / AGPL-konforme Nutzung | Copyleft, Quellpflicht bei Netz-Service |
+| **Kommerzielle Lizenz** (schriftlich) | Kunden, die **ohne** AGPL-Copyleft einbetten/hosten/white-labeln wollen | Ausnahme von AGPL-Pflichten laut Vertrag |
 
-Open a GitHub issue on [gitoess/morgendrot-messenger](https://github.com/gitoess/morgendrot-messenger) with:
+Das ist das übliche Dual-Licensing-Modell (Copyright-Inhaber lizenziert zweimal).  
+NLnet-üblich: eine FLOSS-Lizenz schließt **zusätzliche** (auch proprietäre) Lizenzen durch denselben Rechteinhaber **nicht** aus.
 
-- Your organization and jurisdiction
-- Intended use (product, SaaS, number of seats/devices, timeline)
-- Whether you need exceptions to AGPL network-copyleft terms
+### Beiträge Dritter
 
-Or use GitHub **Private security / contact** if you prefer not to discuss commercially in public.
+Dual-Licensing bleibt nur sauber, wenn neue Beiträge unter CLA / Copyright-Zuweisung stehen (sonst kein Relicensing der Fremdanteile). Bis dahin: Beiträge nur annehmen, wenn der CLA-Pfad klar ist — oder Beiträge unter AGPL belassen und kommerzielle Editionen nur aus **eigenem** Code pflegen.
 
-## No legal advice
+---
 
-This document is project policy, not legal advice. Consult qualified counsel for your jurisdiction.
+## 3. Was eine kommerzielle Lizenz typischerweise abdeckt
+
+Schriftliche Erlaubnis vom Copyright-Inhaber für u. a.:
+
+- Verkauf / White-Label / Embedded in Closed-Source
+- SaaS / Managed Hosting **ohne** AGPL-Quelloffenlegungspflicht
+- Hersteller-/Sales-Bundles (`Morgendrot-Messenger-verkauf` u. Ä.) — **nicht** Teil öffentlicher Hobby-Releases
+
+Anfrage: GitHub-Issue auf [gitoess/morgendrot-messenger](https://github.com/gitoess/morgendrot-messenger) (Organisation, Jurisdiktion, Use-Case, Seats/Geräte).
+
+---
+
+## 4. Editionen / Zusatz-Repos
+
+| Repo / Produkt | Erwartung |
+|----------------|-----------|
+| **morgendrot-messenger** (dieses Repo) | **Public** + **AGPL-3.0-or-later** |
+| **iota-messenger** / kommerzielle Ableger | **Private** und/oder eigene proprietäre Lizenz („All rights reserved“ / vertraglich) — **nicht** still public-AGPL als „kommerzielles Produkt“ |
+| Rein interne Tools | Private |
+
+Siehe auch: `docs/POSITIONING.md`, `docs/HOBBY-RELEASE-POLICY.md`, `DISCLAIMER.md`.
