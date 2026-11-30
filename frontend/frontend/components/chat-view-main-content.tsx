@@ -48,6 +48,7 @@ import { MessengerEntityInfoDialog } from '@/frontend/components/messenger-entit
 import { ChatViewMediaGallery } from '@/frontend/components/chat-view-media-gallery'
 import { ChatViewMessengerSearch } from '@/frontend/components/chat-view-messenger-search'
 import { resolveContactSidebarDisplayName } from '@/frontend/lib/conversation-sidebar-items'
+import { lookupContactEntry, resolveSelfDisplayName } from '@/frontend/lib/contact-display'
 import { readMessengerGroups } from '@/frontend/lib/messenger-group-store'
 import { muteKeyForConversation } from '@/frontend/lib/inbox-chat-mute-key'
 import {
@@ -77,7 +78,6 @@ import {
   applyPhonebookContactToComposer,
   parsePhonebookContact,
 } from '@/frontend/lib/apply-phonebook-contact'
-import { lookupContactEntry } from '@/frontend/lib/contact-display'
 import {
   collectContactsForSendPath,
   formatAllRecipientsForSendPath,
@@ -979,7 +979,7 @@ export function ChatViewMainContent(c: ChatViewMainContentProps) {
     if (telegramAlarmSelected) {
       return readTelegramAlarmGroupMembership()?.label?.trim() || 'Einsatz-Alarmgruppe'
     }
-    if (activeSelfSelected) return 'Ich'
+    if (activeSelfSelected) return resolveSelfDisplayName(directory, myAddress)
     if (inboxConversationGroupId) {
       return readMessengerGroups().find((g) => g.id === inboxConversationGroupId)?.name ?? 'Gruppe'
     }
@@ -987,7 +987,14 @@ export function ChatViewMainContent(c: ChatViewMainContentProps) {
       return resolveContactSidebarDisplayName(directory, inboxPartnerKey)
     }
     return null
-  }, [telegramAlarmSelected, activeSelfSelected, inboxConversationGroupId, inboxPartnerKey, directory])
+  }, [
+    telegramAlarmSelected,
+    activeSelfSelected,
+    inboxConversationGroupId,
+    inboxPartnerKey,
+    directory,
+    myAddress,
+  ])
 
   const activeConversationSubtitle = useMemo(() => {
     if (telegramAlarmSelected) {

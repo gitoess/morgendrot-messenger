@@ -250,3 +250,72 @@ Geführter Erststart + spontaner Helfer-Beitritt mit boss-signiertem Update und 
 5. 700-bit-Modus erst nach stabilem 1200.
 
 **Vorbedingung:** H.25a Desk weiter STABIL; Outdoor-Feld oder explizites User-OK für Funk-Audio-Scheibe. Parallel bleibt STT/Kurztext die robuste Feld-Alternative (Fahrplan H.18 Phase 1).
+
+---
+
+## Universal / Gated NFT Viewer — Ist vs. Vision
+
+**Entscheidung 2026-11-30 (kritisch):** Lab sinnvoll, **nicht** Messenger-Big-Bang. Crypto bleibt ``MORGIMGE1`` (nicht paralleles ``ENC:v1``). Wallet-Prompt ≠ Besitzbeweis.
+
+### Ist (dünne Scheibe)
+
+- Lab: ``frontend/public/lab/viewer-gated.html``
+- Button **„Im Lab-Viewer öffnen“** im On-Chain/NFT-Dialog
+- Mint: Raster + Lab-Payloads (SVG/HTML/TXT/MD/JSON/ABC), Cap ~100 KB
+- Anhängen IOTA: Bilder + Textwire (``.html/.svg/.md/.json/.abc`` als Text); **kein** PDF/EXE/Wasm
+- Kritik: ``docs/UNIVERSAL-NFT-VIEWER-KRITIK.md``
+
+---
+
+# Zukunftsvisionen (Parkplatz)
+
+Nur merken — **keine** Roadmap-Verpflichtung.
+
+1. **Mint „ins Lab“** — Mint-UI im Lab-HTML (Doppelwelt Wallet/Vault).
+2. **„Ohne Zeichenlimit“ / große HTML-Apps** — Pointer URL+Hash / IPFS / DF-Chunks, neues Move; nicht ImageNFT-Cap umbiegen.
+3. **UniversalNftViewer React-Kern** (Wasm, glTF, ROM, VC-Verify).
+4. **EXE/Wasm/PDF minten oder anhängen** als Default — Missbrauch; PDF ggf. eigener Wire später.
+5. **ENC:v1 parallel zu MORGIMGE1** im Produkt — vermeiden.
+6. **Echte Wallet-Signatur** als Gate (nicht Adress-Claim).
+
+### Melody-Modem (Data-over-Audio HTML-NFT)
+
+**Kritik:** ``docs/LAB-MELODY-MODEM-KRITIK.md``. Lab-Mint OK; Chat-WAV **nicht** Ist (nur Opus ~10 KB). Mic: Lab-Viewer ``allow="microphone"``. Kein Kern-Transport.
+
+### Enc-NFT an Chat-Kontakt (One-Click)
+
+Siehe ``docs/NFT-SEND-TO-CONTACT-KRITIK.md``. Orchestrierung Mint+Transfer+E2EE-Share möglich; **Handshake Pflicht** für Enc-Chat-Passphrase; **nicht** Chat-Key als MORGIMGE1-PW; Lab-Viewer entschlüsselt MORGIMGE1 **nicht** auto. Default aus.
+
+---
+
+## Zustands-NFTs (Move) — Konzept 2026-11-30
+
+**Status:** Parkplatz / Konzept — **kein** Big-Bang neben ImageNFT. Evidence-`image_data` bleibt unveränderlich.
+
+### Zielbilder
+
+Mehrfach-Stempelkarten/Tickets mit Zähler, Wartungs-/Kilometer-Nachweise, Teil-Gutscheine, kollaborative Musik-/Daten-NFTs.
+
+### Zwei Schichten (Security First)
+
+1. **Lesen (Lab/Galerie):** HTML/SVG weiter `sandbox="allow-scripts"` **ohne** `allow-same-origin`. Passiv `iota_getObject` (?id=&rpc=) → UI live. **Kein** Wallet/Signatur im Iframe.
+2. **Schreiben:** Nur native Buttons in Evidence-/Messenger-Detail → bestehender Vault/PTB-Flow. Nie Signatur aus dem Sandbox-Iframe.
+
+### Move-Ownership (kein &mut-Deadlock)
+
+- **Variante A (zuerst):** AddressOwner; aktueller Besitzer ruft Entry (einlösen, Notiz speichern); Historie via `iota::event::emit`. Optional Receipt-Event für Aussteller.
+- **Variante B (später):** Shared Object + `owner: address` + `IssuerCap`, wenn Aussteller ohne Besitz mutieren muss.
+
+**Praxishinweis Variante A (Selbst-Einlösen):** Wenn der Kunde die Stempelkarte/den Gutschein **selbst** per TX entwertet, muss der Laden am Eingang den frischen Zählerstand bzw. das Move-Event prüfen („Button wirklich gedrückt?“). Bei KFZ-Scheckheft kann der Besitzer ohne Werkstatt-Siegel (Cosign/AdminCap) theoretisch eigene Einträge schreiben — für ehrliche Werkstatt-Nachweise später Cosign/Cap. Für Kollaboration, Spiele, Punkte-Tracker und ehrliche Owner-Quittungen ist A sofort geeignet.
+
+### Storage
+
+- `ui_bytes` (HTML/SVG) ≤ Pure-Arg-Cap (~16 000 B), wie ImageNFT.
+- Kompakter State: `state_value: u64`, `status_code: u8`, `note: vector<u8>` ≤ 512 B — **keine** unbegrenzten Historie-Vektoren; Historie = Events.
+- Neuer StructType **neben** ImageNFT (Galerie-Query erweitern), nicht ImageNFT umbauen.
+
+### Nächster Schritt (wenn Go)
+
+1. Dünne Move-Skizze + Event-Shape (Variante A).  
+2. Evidence-Detail: ein Action-Button + nach TX Lab neu laden.  
+3. Kein Wallet im Iframe; Caps/Tests wie ImageNFT-Mint.

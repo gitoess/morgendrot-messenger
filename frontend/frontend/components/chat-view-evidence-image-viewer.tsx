@@ -26,6 +26,8 @@ import {
   burnEvidenceImageNft,
   transferEvidenceImageNft,
 } from '@/frontend/lib/evidence-image-transfer'
+import { sendEncryptedNftToContact } from '@/frontend/lib/nft-share-send'
+import { packNftShareV1Wire, parseNftShareV1Wire } from '@/frontend/lib/nft-share-wire'
 import {
   buildNftVaultHandoffFromLocal,
   nftVaultTransferHint,
@@ -63,7 +65,9 @@ import {
 } from '@/frontend/lib/passphrase-message-local-store'
 import { generatePassphraseMessageSharePassphrase } from '@/frontend/lib/passphrase-message-crypto'
 import {
+  EVIDENCE_ATTR_KEY_MAX,
   EVIDENCE_ATTR_MAX_PAIRS,
+  EVIDENCE_ATTR_VALUE_MAX,
   unpackEvidenceDescription,
   type EvidenceAttrPair,
 } from '@/frontend/lib/evidence-image-attrs'
@@ -75,11 +79,21 @@ import {
   extractIpfsCid,
   ipfsCidDisplayUrlFallbacks,
   ipfsCidToBrowserViewUrl,
+  isEvidenceLabPayloadMime,
+  isEvidenceRasterImageMime,
   isPlausibleIotaObjectId,
   KNOWN_IMAGE_NFT_PACKAGE_IDS,
   type EvidenceObjectTypeMatch,
   type EvidenceOwnerListItem,
 } from '@/frontend/lib/evidence-onchain-image'
+import {
+  EVIDENCE_MINT_FILE_ACCEPT,
+  EVIDENCE_MINT_FILE_HINT,
+  guessEvidenceMintContentType,
+  isAllowedEvidenceMintFile,
+} from '@/frontend/lib/evidence-mint-file-types'
+import { openLabNftViewer } from '@/frontend/lib/lab-nft-viewer'
+import { getConfiguredDirectIotaRpcUrl } from '@/frontend/lib/direct-iota-rpc'
 import {
   loadEvidenceImageFromObjectId,
   loadEvidenceImagesByOwner,
@@ -115,6 +129,8 @@ import {
 } from '@/frontend/lib/nft-keycard-local-store'
 import { checkNftKeycardOwnedBySigner } from '@/frontend/lib/nft-keycard-ownership'
 import {
+  listNftActivity,
+  listNftOwnedSnapshot,
   recordNftActivity,
   syncNftOwnedSnapshotAndDetectReceived,
 } from '@/frontend/lib/nft-activity-local-log'
@@ -126,8 +142,18 @@ type Mode = 'object' | 'owner' | 'mint' | 'wire' | 'mailbox' | 'guthaben' | 'zei
 
 type OwnerGalleryItem = EvidenceOwnerListItem & {
   previewUrl?: string
+  /** MIME der previewUrl (nach Decrypt oft ohne parsed). */
+  previewMime?: string
   attrs?: EvidenceAttrPair[]
   rememberedPass?: string
+}
+
+function galleryItemPreviewMime(it: OwnerGalleryItem): string {
+  return (it.previewMime || it.parsed?.mime || '').trim().toLowerCase()
+}
+
+function galleryPreviewIsRasterOrSvg(mime: string): boolean {
+  return isEvidenceRasterImageMime(mime) || mime === 'image/svg+xml'
 }
 
 type PreviewMeta = {
@@ -273,6 +299,8 @@ export function ChatViewEvidenceImageViewerButton(p?: {
   const [ownerCursor, setOwnerCursor] = useState<string | null>(null)
   const [ownerHasNext, setOwnerHasNext] = useState(false)
   const [ownerAddress, setOwnerAddress] = useState('')
+  /** Galerie: Name/Object-ID filtern (23+ NFTs sonst „verschwunden“ weiter unten). */
+  const [galleryFilter, setGalleryFilter] = useState('')
 
   const [mintName, setMintName] = useState('MORGENDROT Evidence')
   const [mintDesc, setMintDesc] = useState('')
@@ -284,6 +312,14 @@ export function ChatViewEvidenceImageViewerButton(p?: {
   /** Gleiche Datei mehrfach minten (1–100). */
   const [mintCount, setMintCount] = useState(1)
   const [mintFile, setMintFile] = useState<File | null>(null)
+  /** Optionales Galerie-/UI-Vorschaubild (JPEG/PNG/WebP/GIF). On-chain nur ein `image_data` — siehe Mint-Hinweis. */
+  const [mintCoverFile, setMintCoverFile] = useState<File | null>(null)
+  const [mintCoverPreviewUrl, setMintCoverPreviewUrl] = useState<string | null>(null)
+  /** Wenn Cover + Lab-Datei: Cover on-chain minten (Galerie-Thumb); Lab-Datei bleibt lokal ungesendet. */
+  const [mintCoverInsteadOfPayload, setMintCoverInsteadOfPayload] = useState(false)
+  /** Enc-NFT an Kontakt (Handshake Pflicht). */
+  const [mintShareTo, setMintShareTo] = useState('')
+  const [mintShareWire, setMintShareWire] = useState('')
   const closeResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [sharePassphrase, setSharePassphrase] = useState('')
   const [mintDigest, setMintDigest] = useState('')
@@ -325,6 +361,29 @@ export function ChatViewEvidenceImageViewerButton(p?: {
       return a.label.localeCompare(b.label, 'de')
     })
   }, [contactDirectory])
+
+  const visibleOwnerItems = useMemo(() => {
+    const q = galleryFilter.trim().toLowerCase()
+    const actRank = new Map<string, number>()
+    listNftActivity(60).forEach((a, i) => {
+      const id = a.objectId.toLowerCase()
+      if (!actRank.has(id)) actRank.set(id, i)
+    })
+    const list = [...ownerItems].sort((a, b) => {
+      const ra = actRank.get(a.objectId.toLowerCase()) ?? 10_000
+      const rb = actRank.get(b.objectId.toLowerCase()) ?? 10_000
+      if (ra !== rb) return ra - rb
+      return (a.name || a.objectId).localeCompare(b.name || b.objectId, 'de')
+    })
+    if (!q) return list
+    return list.filter((it) => {
+      const name = (it.name || '').toLowerCase()
+      const cls = (it.classification || '').toLowerCase()
+      const oid = it.objectId.toLowerCase()
+      return name.includes(q) || cls.includes(q) || oid.includes(q.replace(/^0x/, '')) || oid.includes(q)
+    })
+  }, [ownerItems, galleryFilter])
+
   const [wireCandidates, setWireCandidates] = useState<InboxWireImageCandidate[]>([])
   const [wireRows, setWireRows] = useState<InboxWireImageRow[]>([])
   const [wireOffset, setWireOffset] = useState(0)
@@ -372,8 +431,13 @@ export function ChatViewEvidenceImageViewerButton(p?: {
     setSharePassphrase('')
     setMintDigest('')
     setMintFile(null)
+    setMintCoverFile(null)
+    setMintCoverInsteadOfPayload(false)
+    setMintShareTo('')
+    setMintShareWire('')
     setMintContentType('image/jpeg')
     setMintAttrs([])
+    setGalleryFilter('')
     setWireCandidates([])
     setWireRows([])
     setWireOffset(0)
@@ -403,7 +467,14 @@ export function ChatViewEvidenceImageViewerButton(p?: {
       })
       return
     }
-    const ct = mintFile.type || 'image/jpeg'
+    if (!isAllowedEvidenceMintFile(mintFile)) {
+      setError(
+        'Mint: nur Raster (PNG/JPEG/WebP/GIF) oder Lab (SVG/HTML/TXT/MD/JSON/ABC). Kein EXE/PDF/Wasm.'
+      )
+      setMintFile(null)
+      return
+    }
+    const ct = guessEvidenceMintContentType(mintFile)
     setMintContentType(ct)
     const localUrl = URL.createObjectURL(mintFile)
     setMintLocalPreviewUrl((prev) => {
@@ -411,6 +482,41 @@ export function ChatViewEvidenceImageViewerButton(p?: {
       return localUrl
     })
   }, [mintFile])
+
+  useEffect(() => {
+    if (!mintCoverFile) {
+      setMintCoverPreviewUrl((prev) => {
+        revokeIfObjectUrl(prev)
+        return null
+      })
+      return
+    }
+    const ct = guessEvidenceMintContentType(mintCoverFile)
+    if (!isEvidenceRasterImageMime(ct)) {
+      setError('Vorschaubild: nur PNG/JPEG/WebP/GIF.')
+      setMintCoverFile(null)
+      return
+    }
+    const url = URL.createObjectURL(mintCoverFile)
+    setMintCoverPreviewUrl((prev) => {
+      revokeIfObjectUrl(prev)
+      return url
+    })
+  }, [mintCoverFile])
+
+  const openLabViewerForObjectId = useCallback(
+    (objectId: string | undefined | null) => {
+      const id = (objectId || '').trim()
+      if (!id) {
+        setError('Keine Object-ID für Lab-Viewer.')
+        return
+      }
+      const r = openLabNftViewer({ objectId: id, rpcUrl: getConfiguredDirectIotaRpcUrl() })
+      if (!r.ok) setError(r.error)
+      else setInfo('Lab-Viewer geöffnet (Sandbox; kein Messenger-Kern).')
+    },
+    []
+  )
 
   const showDecrypted = useCallback(
     (bytes: Uint8Array, mime: string, extra: Omit<PreviewMeta, 'mime' | 'bytes'>) => {
@@ -421,6 +527,38 @@ export function ChatViewEvidenceImageViewerButton(p?: {
       })
       setMeta({ mime, bytes: bytes.length, source: 'embedded', ...extra })
       setPendingCipher(null)
+      /** Sofort in Galerie halten — sonst verschwindet das NFT nach „Schließen“/Tab, wenn RPC die Seite noch ohne das neue Objekt liefert. */
+      const oid = (extra.objectId || '').trim().toLowerCase()
+      if (oid) {
+        setOwnerItems((prev) => {
+          const old = prev.find((x) => x.objectId.toLowerCase() === oid)
+          if (old?.previewUrl && old.previewUrl !== url) revokeIfObjectUrl(old.previewUrl)
+          const row: OwnerGalleryItem = {
+            objectId: oid,
+            match: old?.match || {
+              typeString: '',
+              isImageNftType: true,
+              packageId: null,
+              isKnownPackage: true,
+              hasImageDataField: true,
+              hasMediaUrl: false,
+              isPackageObject: false,
+            },
+            name: extra.name || old?.name,
+            description: extra.description || old?.description,
+            classification: extra.classification || old?.classification,
+            attrs: extra.attrs || old?.attrs,
+            rememberedPass: old?.rememberedPass,
+            previewMime: mime,
+            previewUrl: url,
+            source: 'embedded',
+            needsPassphrase: false,
+            error: undefined,
+            ciphertext: undefined,
+          }
+          return [row, ...prev.filter((x) => x.objectId.toLowerCase() !== oid)]
+        })
+      }
     },
     []
   )
@@ -581,6 +719,7 @@ export function ChatViewEvidenceImageViewerButton(p?: {
             mapped.push({
               ...it,
               attrs,
+              previewMime: it.parsed.mime,
               previewUrl: evidenceImageBytesToObjectUrl(it.parsed.bytes, it.parsed.mime),
             })
             continue
@@ -617,6 +756,7 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                   error: undefined,
                   ciphertext: undefined,
                   rememberedPass: remembered,
+                  previewMime: dec.contentType,
                   previewUrl: evidenceImageBytesToObjectUrl(dec.bytes, dec.contentType),
                 })
                 continue
@@ -628,7 +768,116 @@ export function ChatViewEvidenceImageViewerButton(p?: {
           if (attrs.length) syncNftSpendPolicyFromAttrs(it.objectId, attrs)
           mapped.push({ ...it, attrs })
         }
-        setOwnerItems((prev) => (opts?.append ? [...prev, ...mapped] : mapped))
+
+        /** Aktivität/Snapshot: fehlende Object-IDs nachladen (Seite/Limit hatte sie oft verschluckt). */
+        if (!opts?.append) {
+          const have = new Set(mapped.map((m) => m.objectId.toLowerCase()))
+          const gone = new Set(
+            listNftActivity(80)
+              .filter((a) => a.kind === 'burned' || a.kind === 'sent')
+              .map((a) => a.objectId.toLowerCase())
+          )
+          const want: { id: string; label?: string }[] = []
+          const pushWant = (id: string, label?: string) => {
+            const oid = id.trim().toLowerCase()
+            if (!/^0x[a-f0-9]{64}$/.test(oid) || have.has(oid) || gone.has(oid)) return
+            if (want.some((w) => w.id === oid)) return
+            want.push({ id: oid, label })
+          }
+          for (const a of listNftActivity(80)) {
+            if (a.kind === 'mint' || a.kind === 'received') pushWant(a.objectId, a.label)
+          }
+          for (const id of listNftOwnedSnapshot()) pushWant(id)
+          if (lastMintObjectId) pushWant(lastMintObjectId)
+          if (meta?.objectId) pushWant(meta.objectId, meta.name)
+          for (const w of want.slice(0, 20)) {
+            try {
+              const one = await loadEvidenceImageFromObjectId(w.id)
+              if (!one.ok) {
+                if (one.needsPassphrase && one.ciphertext) {
+                  mapped.unshift({
+                    objectId: w.id,
+                    match: one.match || {
+                      typeString: '',
+                      isImageNftType: true,
+                      packageId: null,
+                      isKnownPackage: true,
+                      hasImageDataField: true,
+                      hasMediaUrl: false,
+                      isPackageObject: false,
+                    },
+                    name: w.label || one.name,
+                    description: one.description,
+                    classification: one.classification,
+                    needsPassphrase: true,
+                    ciphertext: one.ciphertext,
+                    error: one.error,
+                  })
+                  have.add(w.id)
+                }
+                continue
+              }
+              const attrs = metaFromDescription(one.description).attrs
+              if (one.parsed) {
+                mapped.unshift({
+                  objectId: w.id,
+                  match: one.match,
+                  name: w.label || one.name,
+                  description: one.description,
+                  classification: one.classification,
+                  attrs,
+                  previewMime: one.parsed.mime,
+                  previewUrl: evidenceImageBytesToObjectUrl(one.parsed.bytes, one.parsed.mime),
+                  source: 'embedded',
+                })
+                have.add(w.id)
+              } else if (one.displayUrl) {
+                mapped.unshift({
+                  objectId: w.id,
+                  match: one.match,
+                  name: w.label || one.name,
+                  description: one.description,
+                  classification: one.classification,
+                  attrs,
+                  previewUrl: one.displayUrl,
+                  source: 'url',
+                })
+                have.add(w.id)
+              }
+            } catch {
+              /* einzeln überspringen */
+            }
+          }
+        }
+
+        setOwnerItems((prev) => {
+          if (opts?.append) {
+            const have = new Set(prev.map((p) => p.objectId.toLowerCase()))
+            return [...prev, ...mapped.filter((m) => !have.has(m.objectId.toLowerCase()))]
+          }
+          const mappedIds = new Set(mapped.map((m) => m.objectId.toLowerCase()))
+          /** Frisch gemintet/in Vorschau — RPC-Seite kann Indexer-Nachlauf haben. */
+          const stickyIds = new Set<string>()
+          if (lastMintObjectId) stickyIds.add(lastMintObjectId.toLowerCase())
+          if (meta?.objectId) stickyIds.add(meta.objectId.toLowerCase())
+          const sticky = prev.filter((p) => {
+            const id = p.objectId.toLowerCase()
+            return !mappedIds.has(id) && stickyIds.has(id)
+          })
+          const merged = mapped.map((m) => {
+            const old = prev.find((p) => p.objectId.toLowerCase() === m.objectId.toLowerCase())
+            if (!old) return m
+            return {
+              ...m,
+              rememberedPass: m.rememberedPass || old.rememberedPass,
+              previewUrl: m.previewUrl || old.previewUrl,
+              previewMime: m.previewMime || old.previewMime,
+              attrs: m.attrs?.length ? m.attrs : old.attrs,
+              name: m.name || old.name,
+            }
+          })
+          return [...sticky, ...merged]
+        })
         let receivedN = 0
         if (!opts?.append) {
           const me = getDirectIotaSessionSignerAddress()?.toLowerCase()
@@ -644,26 +893,34 @@ export function ChatViewEvidenceImageViewerButton(p?: {
             ).length
           }
         }
-        const totalShown = (opts?.append ? ownerItems.length : 0) + mapped.length
         setInfo(
-          `${opts?.append ? totalShown : mapped.length} NFT(s)` +
+          `${opts?.append ? ownerItems.length + mapped.length : mapped.length} NFT(s)` +
             (unlocked ? ` · ${unlocked} auto-entsperrt` : '') +
             (receivedN > 0 ? ` · ${receivedN} neu` : '') +
             (r.hasNextPage ? ' · mehr ladbar' : '')
         )
-        if (mapped.length === 0 && !opts?.append) {
+        if (mapped.length === 0 && !opts?.append && !lastMintObjectId && !meta?.objectId) {
           setError(
             (r.networkNote ? `${r.networkNote}\n` : '') +
               'Keine passenden NFTs. NFT Suche mit Object-ID für andere Packages — oder RPC auf Testnet stellen (SimpleNFT-Demo).'
           )
-        } else if (r.networkNote && mapped.length > 0) {
-          setError('')
+        } else if (mapped.length > 0 || lastMintObjectId || meta?.objectId) {
+          if (r.networkNote && mapped.length > 0) setError('')
+          else if (!r.networkNote) setError('')
         }
       } finally {
         setBusy(false)
       }
     },
-    [query, ownerAddress, ownerItems.length, clearSinglePreview, clearOwnerGallery]
+    [
+      query,
+      ownerAddress,
+      ownerItems.length,
+      clearSinglePreview,
+      clearOwnerGallery,
+      lastMintObjectId,
+      meta?.objectId,
+    ]
   )
 
   /** Object-ID und Wallet-Adresse sind beide 0x+64 Hex — zuerst NFT, sonst Galerie. */
@@ -732,13 +989,78 @@ export function ChatViewEvidenceImageViewerButton(p?: {
     [p?.messages, wireCandidates, wireOffset]
   )
 
-  const onMint = useCallback(async () => {
+  const onShareEncNftToContact = useCallback(async () => {
     if (!mintFile) {
-      setError('Bitte eine Bilddatei wählen.')
+      setError('Bitte eine Datei wählen.')
       return
     }
     if (!mintName.trim()) {
       setError('Name ist Pflicht.')
+      return
+    }
+    if (!mintShareTo.trim()) {
+      setError('Empfänger-Adresse (0x…) für Enc-NFT-Send nötig.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setInfo('Mint Enc → Transfer → Enc-Chat…')
+    setMintShareWire('')
+    try {
+      const useCoverOnChain =
+        mintCoverInsteadOfPayload && !!mintCoverFile && isEvidenceLabPayloadMime(mintContentType)
+      const sourceFile = useCoverOnChain && mintCoverFile ? mintCoverFile : mintFile
+      const sourceCt = useCoverOnChain
+        ? guessEvidenceMintContentType(mintCoverFile!)
+        : mintContentType.trim() || mintFile.type || 'image/png'
+      const buf = new Uint8Array(await sourceFile.arrayBuffer())
+      const r = await sendEncryptedNftToContact({
+        plainBytes: buf,
+        contentType: sourceCt,
+        name: mintName.trim(),
+        description: mintDesc,
+        recipientAddress: mintShareTo.trim(),
+        sendChat: true,
+      })
+      if (!r.ok) {
+        setError(r.error)
+        return
+      }
+      setLastMintObjectId(r.objectId)
+      setMintDigest(r.digest)
+      setSharePassphrase(r.passphrase)
+      setMintShareWire(r.wire)
+      setInfo(
+        r.chatSkipped
+          ? `Mint+Transfer OK. Chat: ${r.chatSkipReason || 'Wire unten kopieren.'}`
+          : `Enc-NFT an Kontakt gesendet. Object-ID ${r.objectId.slice(0, 12)}… · Empfänger: Evidence/Lab + Passphrase aus Chat.`
+      )
+    } finally {
+      setBusy(false)
+    }
+  }, [
+    mintFile,
+    mintName,
+    mintDesc,
+    mintContentType,
+    mintShareTo,
+    mintCoverFile,
+    mintCoverInsteadOfPayload,
+  ])
+
+  const onMint = useCallback(async () => {
+    if (!mintFile) {
+      setError('Bitte eine Datei wählen.')
+      return
+    }
+    if (!mintName.trim()) {
+      setError('Name ist Pflicht.')
+      return
+    }
+    const useCoverOnChain =
+      mintCoverInsteadOfPayload && !!mintCoverFile && isEvidenceLabPayloadMime(mintContentType)
+    if (mintCoverInsteadOfPayload && !mintCoverFile) {
+      setError('„Vorschaubild on-chain“ aktiv — bitte ein Vorschaubild wählen.')
       return
     }
     const count = Math.max(1, Math.min(100, Math.floor(Number(mintCount) || 1)))
@@ -746,9 +1068,14 @@ export function ChatViewEvidenceImageViewerButton(p?: {
     setError('')
     setInfo(count > 1 ? `Minte 1/${count}…` : '')
     setSharePassphrase('')
+    setMintShareWire('')
     setMintDigest('')
     try {
-      const buf = new Uint8Array(await mintFile.arrayBuffer())
+      const sourceFile = useCoverOnChain && mintCoverFile ? mintCoverFile : mintFile
+      const sourceCt = useCoverOnChain
+        ? guessEvidenceMintContentType(mintCoverFile!)
+        : mintContentType.trim() || mintFile.type || 'image/png'
+      const buf = new Uint8Array(await sourceFile.arrayBuffer())
       let r: Awaited<ReturnType<typeof mintEvidenceImageNft>> | null = null
       let okCount = 0
       for (let i = 0; i < count; i++) {
@@ -757,7 +1084,7 @@ export function ChatViewEvidenceImageViewerButton(p?: {
           count > 1 ? `${mintName.trim()} #${i + 1}` : mintName.trim()
         const one = await mintEvidenceImageNft({
           plainBytes: buf,
-          contentType: mintContentType.trim() || mintFile.type || 'image/png',
+          contentType: sourceCt,
           name,
           description: mintDesc,
           classification: mintClassification,
@@ -881,14 +1208,38 @@ export function ChatViewEvidenceImageViewerButton(p?: {
           : ''
       const oidNote = r.objectId ? ` Object-ID: ${r.objectId.slice(0, 12)}…` : ''
       const batchNote = okCount > 1 ? ` Serie: ${okCount} NFTs.` : ''
+      const coverNote = useCoverOnChain
+        ? ' Vorschaubild on-chain (Lab-Datei nicht in diesem NFT).'
+        : ''
+      if (!r.objectId) {
+        setError(
+          `Mint-TX ok (Digest ${r.digest.slice(0, 18)}…), aber Object-ID noch nicht lesbar (RPC/Indexer). „Aktualisieren“ / Galerie in ~5 s — sonst Digest prüfen. Kein Eintrag in Aktivität bis die ID da ist.`
+        )
+      }
       if (r.passphrase) {
         setSharePassphrase(r.passphrase)
+        if (r.objectId) {
+          try {
+            setMintShareWire(
+              packNftShareV1Wire({
+                objectId: r.objectId,
+                passphrase: r.passphrase,
+                contentType: sourceCt,
+                name: mintName.trim() || undefined,
+              })
+            )
+          } catch {
+            setMintShareWire('')
+          }
+        }
         setInfo(
-          `Mint OK (${r.onChainBytes} B on-chain).${batchNote}${resizeNote}${oidNote}${keycardNote} Passphrase unten kopieren und separat teilen — für dich auf diesem Gerät im Vault gemerkt.`
+          r.objectId
+            ? `Mint OK (${r.onChainBytes} B).${batchNote}${resizeNote}${coverNote}${oidNote}${keycardNote} Share-Wire oben im grünen Block kopieren.`
+            : `Mint OK (${r.onChainBytes} B), Passphrase gemerkt — Share-Wire erst mit Object-ID.${batchNote}${resizeNote}${coverNote}`
         )
       } else {
         setInfo(
-          `Mint OK (Klartext on-chain, ${r.onChainBytes} B).${batchNote}${resizeNote}${oidNote} Digest: ${r.digest}`
+          `Mint OK (Klartext, ${r.onChainBytes} B).${batchNote}${resizeNote}${coverNote}${oidNote} Digest: ${r.digest}`
         )
       }
     } finally {
@@ -903,6 +1254,8 @@ export function ChatViewEvidenceImageViewerButton(p?: {
     mintContentType,
     mintAttrs,
     mintEncrypt,
+    mintCoverFile,
+    mintCoverInsteadOfPayload,
     mintKeycardOid,
     mintKeycardSlot,
     mintRememberAsKeycard,
@@ -1571,16 +1924,53 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                   </details>
                 ) : null}
               </div>
-              <Button type="button" onClick={onPrimary} disabled={busy || !query.trim()}>
-                {busy ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Laden…
-                  </>
-                ) : (
-                  'Suchen / laden'
-                )}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" onClick={onPrimary} disabled={busy || !query.trim()}>
+                  {busy ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Laden…
+                    </>
+                  ) : (
+                    'Suchen / laden'
+                  )}
+                </Button>
+                {isPlausibleIotaObjectId(query.trim()) ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => openLabViewerForObjectId(query.trim())}
+                  >
+                    Im Lab-Viewer öffnen
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={busy}
+                  title="MORG_NFTSHARE_V1 aus Enc-Chat einfügen"
+                  onClick={async () => {
+                    try {
+                      const raw = await navigator.clipboard.readText()
+                      const p = parseNftShareV1Wire(raw)
+                      if (!p) {
+                        setError('Zwischenablage: kein MORG_NFTSHARE_V1.')
+                        return
+                      }
+                      rememberEvidencePassphrase({ objectId: p.objectId, passphrase: p.passphrase })
+                      setQuery(p.objectId)
+                      setPassphrase(p.passphrase)
+                      setInfo('NFT-Share übernommen — Laden / Entsperren.')
+                      setError('')
+                    } catch {
+                      setError('Zwischenablage nicht lesbar.')
+                    }
+                  }}
+                >
+                  Share-Wire einfügen
+                </Button>
+              </div>
               {ownerAddress ? (
                 <p className="text-[10px] text-muted-foreground break-all">
                   Galerie für: {ownerAddress}
@@ -1589,204 +1979,123 @@ export function ChatViewEvidenceImageViewerButton(p?: {
             </>
           ) : (
             <div className="space-y-3">
+              {(error || info) && mode === 'mint' ? (
+                <div className="space-y-1 rounded-md border border-border/60 bg-muted/20 p-2">
+                  {error ? (
+                    <p className="text-sm text-destructive whitespace-pre-wrap">{error}</p>
+                  ) : null}
+                  {info ? (
+                    <p className="text-xs text-muted-foreground whitespace-pre-wrap">{info}</p>
+                  ) : null}
+                </div>
+              ) : null}
+
               <div className="space-y-1.5">
-                <Label htmlFor="mint-file">Bild (PNG / JPEG / WebP)</Label>
+                <Label htmlFor="mint-file">1. Datei</Label>
                 <Input
                   id="mint-file"
                   type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={(e) => setMintFile(e.target.files?.[0] ?? null)}
+                  accept={EVIDENCE_MINT_FILE_ACCEPT}
+                  onChange={(e) => {
+                    setError('')
+                    setMintFile(e.target.files?.[0] ?? null)
+                  }}
                 />
-                <p className="text-[10px] text-muted-foreground">
-                  Große Dateien werden vor dem Mint automatisch verkleinert (Ziel ~12 KB, hart max. ~98 KB
-                  on-chain).
-                </p>
-                {mintLocalPreviewUrl ? (
+                <p className="text-[10px] text-muted-foreground">{EVIDENCE_MINT_FILE_HINT}</p>
+                {mintCoverPreviewUrl ? (
+                  <img
+                    src={mintCoverPreviewUrl}
+                    alt="Vorschaubild"
+                    className="mt-1 max-h-40 w-full rounded-md border border-border object-contain bg-muted/20"
+                  />
+                ) : mintLocalPreviewUrl &&
+                  (isEvidenceRasterImageMime(mintContentType) || mintContentType === 'image/svg+xml') ? (
                   <img
                     src={mintLocalPreviewUrl}
                     alt={mintFile?.name || 'Mint-Vorschau'}
                     className="mt-1 max-h-40 w-full rounded-md border border-border object-contain bg-muted/20"
                   />
+                ) : mintLocalPreviewUrl && mintContentType === 'text/html' ? (
+                  <iframe
+                    title="HTML-Mint-Vorschau"
+                    className="mt-1 h-40 w-full rounded-md border border-border bg-white"
+                    sandbox="allow-scripts"
+                    src={mintLocalPreviewUrl}
+                  />
+                ) : mintFile && isEvidenceLabPayloadMime(mintContentType) ? (
+                  <p className="mt-1 rounded-md border border-border/70 bg-muted/15 px-2 py-1.5 text-[11px] text-muted-foreground">
+                    Lab-Datei <span className="font-mono text-foreground">{mintFile.name}</span> (
+                    {mintContentType}) — Cap ~16 KB.
+                  </p>
                 ) : null}
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="mint-name">Name (Pflicht)</Label>
-                <Input
-                  id="mint-name"
-                  value={mintName}
-                  onChange={(e) => setMintName(e.target.value)}
-                  placeholder="z. B. Evidenz Foto 1"
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="mint-count">Anzahl gleicher NFTs (1–100)</Label>
-                <Input
-                  id="mint-count"
-                  type="number"
-                  min={1}
-                  max={100}
-                  step={1}
-                  value={mintCount}
-                  onChange={(e) => {
-                    const n = Math.floor(Number(e.target.value))
-                    setMintCount(Number.isFinite(n) ? Math.max(1, Math.min(100, n)) : 1)
-                  }}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="mint-desc">Beschreibung</Label>
-                <Input
-                  id="mint-desc"
-                  value={mintDesc}
-                  onChange={(e) => setMintDesc(e.target.value)}
-                  placeholder="Kurzbeschreibung"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="mint-class">Klassifikation</Label>
-                <select
-                  id="mint-class"
-                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
-                  value={mintClassification}
-                  onChange={(e) => setMintClassification(e.target.value)}
-                >
-                  <option value="evidence">evidence</option>
-                  <option value="high">high</option>
-                  <option value="medium">medium</option>
-                  <option value="low">low</option>
-                </select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="mint-ct">Content-Type</Label>
-                <Input
-                  id="mint-ct"
-                  value={mintContentType}
-                  onChange={(e) => setMintContentType(e.target.value)}
-                  placeholder="image/jpeg"
-                />
-              </div>
-              <div className="space-y-2 rounded-md border border-border p-3">
-                <p className="text-sm font-medium">Zusätzliche Attribute (max. {EVIDENCE_ATTR_MAX_PAIRS})</p>
-                {mintAttrs.map((row, i) => (
-                  <div key={i} className="flex gap-2 items-center">
-                    <Input
-                      placeholder="z. B. location, source"
-                      value={row.key}
-                      onChange={(e) => {
-                        const next = [...mintAttrs]
-                        next[i] = { ...next[i], key: e.target.value }
-                        setMintAttrs(next)
-                      }}
-                      className="w-[38%]"
-                    />
-                    <Input
-                      placeholder="Wert"
-                      value={row.value}
-                      onChange={(e) => {
-                        const next = [...mintAttrs]
-                        next[i] = { ...next[i], value: e.target.value }
-                        setMintAttrs(next)
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      aria-label="Attribut entfernen"
-                      onClick={() => setMintAttrs((prev) => prev.filter((_, j) => j !== i))}
-                    >
-                      ×
-                    </Button>
-                  </div>
-                ))}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={mintAttrs.length >= EVIDENCE_ATTR_MAX_PAIRS}
-                  onClick={() => setMintAttrs((prev) => [...prev, { key: '', value: '' }])}
-                >
-                  + Attribut hinzufügen
-                </Button>
+
+              <div className="grid grid-cols-[1fr_5.5rem] gap-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="mint-name">2. Name</Label>
+                  <Input
+                    id="mint-name"
+                    value={mintName}
+                    onChange={(e) => setMintName(e.target.value)}
+                    placeholder="z. B. Evidenz Foto 1"
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="mint-count">Anzahl</Label>
+                  <Input
+                    id="mint-count"
+                    type="number"
+                    min={1}
+                    max={100}
+                    step={1}
+                    value={mintCount}
+                    onChange={(e) => {
+                      const n = Math.floor(Number(e.target.value))
+                      setMintCount(Number.isFinite(n) ? Math.max(1, Math.min(100, n)) : 1)
+                    }}
+                  />
+                </div>
               </div>
 
-              <label className="flex items-center gap-2 text-sm text-foreground">
-                <input
-                  type="checkbox"
-                  checked={mintEncrypt}
-                  onChange={(e) => setMintEncrypt(e.target.checked)}
-                />
-                Bild on-chain verschlüsseln
-              </label>
-              <label className="flex items-start gap-2 text-[11px] text-foreground">
+              <label className="flex items-start gap-2 rounded-md border border-border/70 bg-muted/10 px-2.5 py-2 text-sm text-foreground">
                 <input
                   type="checkbox"
                   className="mt-0.5"
-                  checked={mintRememberAsKeycard}
-                  onChange={(e) => setMintRememberAsKeycard(e.target.checked)}
+                  checked={mintEncrypt}
+                  onChange={(e) => setMintEncrypt(e.target.checked)}
                 />
                 <span>
-                  Als Schlüsselkarte merken
-                  {mintEncrypt
-                    ? ' (Passphrase + Object-ID lokal)'
-                    : ' (Object-ID für Zeitkapsel/Composer)'}
+                  <span className="font-medium">3. Verschlüsseln (MORGIMGE1)</span>
+                  <span className="mt-0.5 block text-[10px] text-muted-foreground">
+                    Empfohlen. Klartext nur mit Passphrase — Share-Wire nach dem Mint.
+                  </span>
                 </span>
               </label>
-              {mintEncrypt && listNftKeycards().length > 0 ? (
-                <div className="space-y-1.5 text-xs">
-                  <p className="font-medium text-foreground">Passphrase an Schlüsselkarte-Slot (optional)</p>
-                  <select
-                    className="w-full rounded border border-border bg-background px-2 py-1.5 text-[11px]"
-                    value={mintKeycardOid}
-                    onChange={(e) => {
-                      const v = e.target.value
-                      setMintKeycardOid(v)
-                      const card = listNftKeycards().find((c) => c.objectId === v)
-                      const prefer =
-                        card?.entry.slots.find((s) => s.id === 'img')?.id ||
-                        card?.entry.slots[0]?.id ||
-                        'img'
-                      setMintKeycardSlot(prefer)
-                    }}
-                  >
-                    <option value="">— keine Karte —</option>
-                    {listNftKeycards().map(({ objectId, entry }) => (
-                      <option key={objectId} value={objectId}>
-                        {(entry.label || 'Karte') + ' · ' + objectId.slice(0, 12) + '…'}
-                      </option>
-                    ))}
-                  </select>
-                  {mintKeycardOid ? (
-                    <div className="flex flex-wrap gap-2">
-                      <Input
-                        className="font-mono text-[11px]"
-                        value={mintKeycardSlot}
-                        onChange={(e) => setMintKeycardSlot(e.target.value)}
-                        placeholder="Slot-ID (z. B. img)"
-                      />
-                      <span className="self-center text-[10px] text-muted-foreground">
-                        Neu oder bestehend — Mint schreibt Passphrase in diesen Slot.
-                      </span>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-              <Button type="button" onClick={() => void onMint()} disabled={busy || !mintFile || !mintName.trim()}>
+
+              <Button
+                type="button"
+                className="w-full"
+                onClick={() => void onMint()}
+                disabled={busy || !mintFile || !mintName.trim()}
+              >
                 {busy ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     Minte…
                   </>
                 ) : mintCount > 1 ? (
-                  `${mintCount} ImageNFTs minten`
+                  `4. ${mintCount} ImageNFTs minten`
                 ) : (
-                  'ImageNFT minten'
+                  '4. ImageNFT minten'
                 )}
               </Button>
-              {lastMintObjectId || sharePassphrase ? (
+
+              {lastMintObjectId || sharePassphrase || mintDigest ? (
                 <div className="space-y-2 rounded-md border border-emerald-700/40 bg-emerald-950/20 p-3">
-                  <p className="text-xs font-medium text-foreground">Mint fertig — das brauchst du als Nächstes</p>
+                  <p className="text-xs font-medium text-foreground">
+                    Mint fertig — Share-Wire / nächste Schritte
+                  </p>
                   {lastMintObjectId ? (
                     <div className="space-y-2">
                       <MessengerNftInfoPanel
@@ -1798,6 +2107,14 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                         showInfoButton
                       />
                       <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => openLabViewerForObjectId(lastMintObjectId)}
+                        >
+                          Im Lab-Viewer öffnen
+                        </Button>
                         <Button
                           type="button"
                           size="sm"
@@ -1911,21 +2228,300 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                     </div>
                   ) : null}
                   {sharePassphrase ? (
-                    <div className="space-y-1 border-t border-border/50 pt-2">
-                      <p className="text-xs font-medium">Passphrase — jetzt kopieren & separat teilen</p>
-                      <Input readOnly value={sharePassphrase} className="font-mono text-xs" />
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void copyTextSafe(sharePassphrase)}
-                      >
-                        Passphrase kopieren
-                      </Button>
+                    <div className="space-y-2 border-t border-border/50 pt-2">
+                      <p className="text-xs font-medium text-emerald-100/95">
+                        Share-Wire / Passphrase — hier kopieren
+                      </p>
+                      <p className="text-[10px] text-muted-foreground">
+                        Wire = Object-ID + Passphrase. Später per Chat senden; Besitz separat (Galerie →
+                        Senden). Auch unter „Eigene NFT“ nach Entsperren.
+                      </p>
+                      {mintShareWire ? (
+                        <div className="space-y-1">
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="w-full"
+                            onClick={() => {
+                              void copyTextSafe(mintShareWire)
+                              setInfo('Share-Wire kopiert — später in Chat einfügen oder an Käufer geben.')
+                            }}
+                          >
+                            Share-Wire kopieren
+                          </Button>
+                          <details className="rounded-md border border-border/50 bg-background/40 px-2 py-1">
+                            <summary className="cursor-pointer text-[11px] text-muted-foreground">
+                              Roh-Wire anzeigen
+                            </summary>
+                            <textarea
+                              readOnly
+                              className="mt-1 min-h-[72px] w-full rounded-md border border-border bg-background p-2 font-mono text-[10px]"
+                              value={mintShareWire}
+                            />
+                          </details>
+                        </div>
+                      ) : (
+                        <p className="text-[10px] text-amber-200/90">
+                          Noch kein Wire (Object-ID fehlt) — Galerie aktualisieren; Passphrase lokal gemerkt.
+                        </p>
+                      )}
+                      <div className="space-y-1">
+                        <Label>Passphrase</Label>
+                        <Input readOnly value={sharePassphrase} className="font-mono text-xs" type="password" />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void copyTextSafe(sharePassphrase)}
+                        >
+                          Passphrase kopieren
+                        </Button>
+                      </div>
                     </div>
+                  ) : mintDigest ? (
+                    <p className="border-t border-border/50 pt-2 text-[10px] text-muted-foreground">
+                      Unverschlüsselt gemintet — kein Share-Wire nötig (Inhalt öffentlich lesbar).
+                    </p>
                   ) : null}
                 </div>
               ) : null}
+
+              <details className="rounded-md border border-border/70 bg-muted/10 px-2.5 py-2">
+                <summary className="cursor-pointer text-sm font-medium text-foreground">
+                  Optional · Enc-NFT an Chat-Kontakt
+                </summary>
+                <div className="mt-2 space-y-2">
+                  <p className="text-[10px] text-muted-foreground">
+                    One-Click Mint → Transfer → Enc-Chat. Handshake Pflicht. Sonst normal minten und Wire
+                    oben kopieren.
+                  </p>
+                  <Label htmlFor="mint-share-to">Empfänger 0x…</Label>
+                  <Input
+                    id="mint-share-to"
+                    value={mintShareTo}
+                    onChange={(e) => setMintShareTo(e.target.value)}
+                    placeholder="0x… Kontakt mit aktivem Handshake"
+                    spellCheck={false}
+                    className="font-mono text-xs"
+                  />
+                  {recipientSelectOptions.length > 0 ? (
+                    <details className="rounded-md border border-border/50 px-2 py-1">
+                      <summary className="cursor-pointer text-[11px]">Aus Telefonbuch</summary>
+                      <ul className="mt-1 max-h-28 overflow-y-auto">
+                        {recipientSelectOptions.map((o) => (
+                          <li key={o.address}>
+                            <button
+                              type="button"
+                              className="w-full rounded px-1 py-1 text-left text-[11px] hover:bg-muted"
+                              onClick={() => setMintShareTo(o.address)}
+                            >
+                              {o.label}
+                              <span className="block truncate font-mono text-[9px] text-muted-foreground">
+                                {o.address}
+                              </span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={busy || !mintFile || !mintName.trim() || !mintShareTo.trim()}
+                    onClick={() => void onShareEncNftToContact()}
+                  >
+                    {busy ? 'Sende…' : 'Als Enc-NFT an Kontakt senden'}
+                  </Button>
+                </div>
+              </details>
+
+              <details className="rounded-md border border-border/70 bg-muted/10 px-2.5 py-2">
+                <summary className="cursor-pointer text-sm font-medium text-foreground">
+                  Mehr Optionen (Profi)
+                </summary>
+                <div className="mt-2 space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="mint-desc">Beschreibung</Label>
+                    <Input
+                      id="mint-desc"
+                      value={mintDesc}
+                      onChange={(e) => setMintDesc(e.target.value)}
+                      placeholder="Kurzbeschreibung"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="mint-class">Klassifikation (Metadaten)</Label>
+                    <select
+                      id="mint-class"
+                      className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                      value={mintClassification}
+                      onChange={(e) => setMintClassification(e.target.value)}
+                    >
+                      <option value="evidence">evidence</option>
+                      <option value="high">high</option>
+                      <option value="medium">medium</option>
+                      <option value="low">low</option>
+                    </select>
+                    <p className="text-[10px] text-muted-foreground">
+                      Nur Label on-chain (Galerie/Info) — kein Zugangsrecht, keine Filterpflicht. Für dich /
+                      Partner sichtbar; Default <code>evidence</code> reicht meist.
+                    </p>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="mint-ct">Content-Type</Label>
+                    <Input
+                      id="mint-ct"
+                      value={mintContentType}
+                      onChange={(e) => setMintContentType(e.target.value)}
+                      placeholder="image/jpeg"
+                    />
+                    <p className="text-[10px] text-muted-foreground">
+                      Meist automatisch aus der Datei — nur bei Bedarf ändern.
+                    </p>
+                  </div>
+                  <div className="space-y-1.5 rounded-md border border-border/50 p-2">
+                    <Label htmlFor="mint-cover">Vorschaubild (optional)</Label>
+                    <Input
+                      id="mint-cover"
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      onChange={(e) => {
+                        setError('')
+                        setMintCoverFile(e.target.files?.[0] ?? null)
+                      }}
+                    />
+                    <p className="text-[10px] text-muted-foreground">
+                      Move hat nur ein <code>image_data</code>. Cover ersetzt bei Lab-Datei optional den
+                      Payload on-chain.
+                    </p>
+                    {mintFile && isEvidenceLabPayloadMime(mintContentType) ? (
+                      <label className="mt-1 flex items-start gap-2 text-[11px] text-foreground">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          checked={mintCoverInsteadOfPayload}
+                          onChange={(e) => setMintCoverInsteadOfPayload(e.target.checked)}
+                        />
+                        <span>Vorschaubild on-chain statt Lab-Datei</span>
+                      </label>
+                    ) : null}
+                  </div>
+                  <div className="space-y-2 rounded-md border border-border/50 p-2">
+                    <p className="text-xs font-medium">
+                      Attribute (max. {EVIDENCE_ATTR_MAX_PAIRS}, description ≤512)
+                    </p>
+                    {mintAttrs.map((row, i) => (
+                      <div key={i} className="flex items-center gap-2">
+                        <Input
+                          placeholder="key"
+                          value={row.key}
+                          maxLength={EVIDENCE_ATTR_KEY_MAX}
+                          onChange={(e) => {
+                            const next = [...mintAttrs]
+                            next[i] = { ...next[i], key: e.target.value }
+                            setMintAttrs(next)
+                          }}
+                          className="w-[38%]"
+                        />
+                        <Input
+                          placeholder="Wert"
+                          value={row.value}
+                          maxLength={EVIDENCE_ATTR_VALUE_MAX}
+                          onChange={(e) => {
+                            const next = [...mintAttrs]
+                            next[i] = { ...next[i], value: e.target.value }
+                            setMintAttrs(next)
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          aria-label="Attribut entfernen"
+                          onClick={() => setMintAttrs((prev) => prev.filter((_, j) => j !== i))}
+                        >
+                          ×
+                        </Button>
+                      </div>
+                    ))}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={mintAttrs.length >= EVIDENCE_ATTR_MAX_PAIRS}
+                      onClick={() => setMintAttrs((prev) => [...prev, { key: '', value: '' }])}
+                    >
+                      + Attribut
+                    </Button>
+                  </div>
+                  <label className="flex items-start gap-2 text-[11px] text-foreground">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5"
+                      checked={mintRememberAsKeycard}
+                      onChange={(e) => setMintRememberAsKeycard(e.target.checked)}
+                    />
+                    <span>
+                      Als Schlüsselkarte merken
+                      {mintEncrypt ? ' (Passphrase + Object-ID lokal)' : ' (Object-ID lokal)'}
+                    </span>
+                  </label>
+                  {mintEncrypt && listNftKeycards().length > 0 ? (
+                    <div className="space-y-1.5 text-xs">
+                      <p className="font-medium text-foreground">Passphrase an Karten-Slot</p>
+                      <select
+                        className="w-full rounded border border-border bg-background px-2 py-1.5 text-[11px]"
+                        value={mintKeycardOid}
+                        onChange={(e) => {
+                          const v = e.target.value
+                          setMintKeycardOid(v)
+                          const card = listNftKeycards().find((c) => c.objectId === v)
+                          const prefer =
+                            card?.entry.slots.find((s) => s.id === 'img')?.id ||
+                            card?.entry.slots[0]?.id ||
+                            'img'
+                          setMintKeycardSlot(prefer)
+                        }}
+                      >
+                        <option value="">— keine Karte —</option>
+                        {listNftKeycards().map(({ objectId, entry }) => (
+                          <option key={objectId} value={objectId}>
+                            {(entry.label || 'Karte') + ' · ' + objectId.slice(0, 12) + '…'}
+                          </option>
+                        ))}
+                      </select>
+                      {mintKeycardOid ? (
+                        <Input
+                          className="font-mono text-[11px]"
+                          value={mintKeycardSlot}
+                          onChange={(e) => setMintKeycardSlot(e.target.value)}
+                          placeholder="Slot-ID (z. B. img)"
+                        />
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              </details>
+
+              <details className="rounded-md border border-border/70 bg-muted/10 px-2.5 py-2 text-[11px] text-muted-foreground">
+                <summary className="cursor-pointer font-medium text-foreground">
+                  Wer sieht das NFT? Versenden?
+                </summary>
+                <ul className="mt-2 list-disc space-y-1.5 pl-4">
+                  <li>
+                    <strong className="text-foreground">Unverschlüsselt:</strong> Jeder mit Object-ID kann lesen.
+                  </li>
+                  <li>
+                    <strong className="text-foreground">Verschlüsselt:</strong> Ciphertext öffentlich; Klartext
+                    nur mit Passphrase / Share-Wire.
+                  </li>
+                  <li>
+                    <strong className="text-foreground">Besitz:</strong> Galerie → Senden (Transfer), getrennt
+                    vom Leserecht.
+                  </li>
+                </ul>
+              </details>
             </div>
           )}
 
@@ -1964,8 +2560,12 @@ export function ChatViewEvidenceImageViewerButton(p?: {
             </div>
           ) : null}
 
-          {info ? <p className="text-xs text-muted-foreground whitespace-pre-wrap">{info}</p> : null}
-          {error ? <p className="text-sm text-destructive whitespace-pre-wrap">{error}</p> : null}
+          {mode !== 'mint' && info ? (
+            <p className="text-xs text-muted-foreground whitespace-pre-wrap">{info}</p>
+          ) : null}
+          {mode !== 'mint' && error ? (
+            <p className="text-sm text-destructive whitespace-pre-wrap">{error}</p>
+          ) : null}
 
           {/* Nur Galerie: sonst wirkt der Block in Wire/Klartext/Minten wie eine weitere Aktion. */}
           {listNftKeycards().length > 0 && (mode === 'owner' || mode === 'object') ? (
@@ -2097,37 +2697,95 @@ export function ChatViewEvidenceImageViewerButton(p?: {
             </details>
           ) : null}
 
-          {meta && previewUrl ? (
-            <div className="space-y-2">
-              {meta.objectId ? (
-                <MessengerNftInfoPanel
-                  objectId={meta.objectId}
-                  packageId={getDirectMailboxChainSnapshot()?.packageId}
-                  name={meta.name}
-                  showInfoButton
-                  variant="compact"
-                />
-              ) : null}
-              <p className="text-xs text-muted-foreground break-all">
-                {meta.name ? `${meta.name} · ` : ''}
-                {meta.classification ? `${meta.classification} · ` : ''}
-                {meta.source === 'url'
-                  ? 'URL/IPFS'
-                  : `${meta.mime} · ${meta.bytes} B`}
-                {meta.objectId ? ` · ${meta.objectId.slice(0, 10)}…` : ''}
-              </p>
+          {meta && (previewUrl || meta.objectId) ? (
+            <div className="space-y-2 rounded-md border border-border/80 bg-muted/10 p-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                    Auswahl (Thumb in der Liste tippen)
+                  </p>
+                  <p className="truncate text-sm font-medium text-foreground">
+                    {meta.name || 'NFT-Vorschau'}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {[
+                      meta.classification,
+                      meta.source === 'url' ? 'URL/IPFS' : meta.mime,
+                      meta.source !== 'url' ? `${meta.bytes} B` : null,
+                      meta.objectId ? `${meta.objectId.slice(0, 10)}…` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                  {meta.objectId ? (
+                    <MessengerNftInfoPanel
+                      objectId={meta.objectId}
+                      packageId={getDirectMailboxChainSnapshot()?.packageId}
+                      name={meta.name}
+                      classification={meta.classification}
+                      variant="button"
+                    />
+                  ) : null}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 text-[11px]"
+                    onClick={() => clearSinglePreview()}
+                  >
+                    Schließen
+                  </Button>
+                </div>
+              </div>
               {meta.description ? (
-                <p className="text-xs text-muted-foreground whitespace-pre-wrap">{meta.description}</p>
+                <p className="text-[11px] text-muted-foreground whitespace-pre-wrap line-clamp-2">
+                  {meta.description}
+                </p>
               ) : null}
               {meta.attrs && meta.attrs.length > 0 ? (
-                <ul className="text-xs text-muted-foreground">
-                  {meta.attrs.map((a) => (
-                    <li key={a.key}>
-                      <span className="font-medium text-foreground">{a.key}</span>: {a.value}
-                    </li>
-                  ))}
-                </ul>
+                <p className="text-[10px] text-muted-foreground">
+                  {meta.attrs.map((a) => `${a.key}=${a.value}`).join(' · ')}
+                </p>
               ) : null}
+
+              {previewUrl &&
+              (isEvidenceRasterImageMime(meta.mime) ||
+                meta.mime === 'image/svg+xml' ||
+                meta.source === 'url') ? (
+                <img
+                  src={previewUrl}
+                  alt={meta.name || 'On-Chain Evidenz-Bild'}
+                  className="max-h-52 w-full rounded-md border border-border object-contain bg-muted/20"
+                  onError={() => {
+                    if (!meta.ipfsCid) return
+                    const list = ipfsCidDisplayUrlFallbacks(meta.ipfsCid)
+                    const next = urlGatewayIndex + 1
+                    if (next >= list.length) {
+                      setError(
+                        'Bild-Gateways fehlgeschlagen. Nutze „Im Browser öffnen (inbrowser.link)“.'
+                      )
+                      return
+                    }
+                    setUrlGatewayIndex(next)
+                    setPreviewUrl(list[next]!)
+                    setInfo(`Gateway-Fallback ${next + 1}/${list.length}…`)
+                  }}
+                />
+              ) : previewUrl && meta.mime === 'text/html' ? (
+                <iframe
+                  title={meta.name || 'HTML-NFT'}
+                  className="h-44 w-full rounded-md border border-border bg-white"
+                  sandbox="allow-scripts"
+                  src={previewUrl}
+                />
+              ) : previewUrl && isEvidenceLabPayloadMime(meta.mime) ? (
+                <p className="rounded-md border border-border/70 bg-muted/15 px-2 py-2 text-[11px] text-muted-foreground">
+                  Lab-Payload ({meta.mime}) — Lab-Viewer nutzen.
+                </p>
+              ) : null}
+
               {meta.source === 'url' && meta.browserViewUrl ? (
                 <p className="text-[11px]">
                   <a
@@ -2140,33 +2798,288 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                   </a>
                 </p>
               ) : null}
-              <img
-                src={previewUrl}
-                alt={meta.name || 'On-Chain Evidenz-Bild'}
-                className="max-h-80 w-full rounded-md border border-border object-contain bg-muted/20"
-                onError={() => {
-                  if (!meta.ipfsCid) return
-                  const list = ipfsCidDisplayUrlFallbacks(meta.ipfsCid)
-                  const next = urlGatewayIndex + 1
-                  if (next >= list.length) {
-                    setError(
-                      'Bild-Gateways fehlgeschlagen. Nutze „Im Browser öffnen (inbrowser.link)“.'
+
+              {meta.objectId ? (
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="h-8 text-[11px]"
+                    onClick={() => openLabViewerForObjectId(meta.objectId)}
+                  >
+                    Lab-Viewer
+                  </Button>
+                  {(() => {
+                    const pass = (
+                      sharePassphrase ||
+                      lookupEvidencePassphrase({ objectId: meta.objectId, allowDefault: false }) ||
+                      ''
+                    ).trim()
+                    if (pass.length < 8) return null
+                    return (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-[11px]"
+                          onClick={() => {
+                            try {
+                              const wire = packNftShareV1Wire({
+                                objectId: meta.objectId!,
+                                passphrase: pass,
+                                contentType: meta.mime,
+                                name: meta.name,
+                              })
+                              void copyTextSafe(wire)
+                              setInfo(
+                                'Share-Wire kopiert — an neuen Käufer per E2EE senden; NFT separat transferieren.'
+                              )
+                            } catch (e) {
+                              setError(e instanceof Error ? e.message : String(e))
+                            }
+                          }}
+                        >
+                          Share-Wire
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-8 text-[11px]"
+                          onClick={() => {
+                            void copyTextSafe(pass)
+                            setInfo('Passphrase kopiert.')
+                          }}
+                        >
+                          Passphrase
+                        </Button>
+                      </>
                     )
-                    return
-                  }
-                  setUrlGatewayIndex(next)
-                  setPreviewUrl(list[next]!)
-                  setInfo(`Gateway-Fallback ${next + 1}/${list.length}…`)
-                }}
-              />
+                  })()}
+                </div>
+              ) : null}
+
+              {meta.objectId && meta.source !== 'url' ? (
+                <details className="rounded-md border border-border/60 bg-background/40 px-2 py-1.5">
+                  <summary className="cursor-pointer text-[11px] font-medium text-foreground">
+                    Aktionen (Senden / Vernichten / …)
+                  </summary>
+                  <div className="mt-2 space-y-2">
+                    <div className="space-y-1.5 rounded-md border border-primary/25 bg-primary/5 p-2">
+                      <Label className="text-[10px]">Senden (Besitz transferieren)</Label>
+                      <Input
+                        className="h-8 font-mono text-[11px]"
+                        value={transferToByOid[meta.objectId] || ''}
+                        onChange={(e) =>
+                          setTransferToByOid((m) => ({
+                            ...m,
+                            [meta.objectId!]: e.target.value,
+                          }))
+                        }
+                        placeholder="Empfänger 0x…"
+                        spellCheck={false}
+                      />
+                      {recipientSelectOptions.length > 0 ? (
+                        <details className="rounded border border-border/50 px-2 py-1">
+                          <summary className="cursor-pointer text-[10px]">Aus Telefonbuch</summary>
+                          <ul className="mt-1 max-h-28 overflow-y-auto">
+                            {recipientSelectOptions.map((o) => (
+                              <li key={o.address}>
+                                <button
+                                  type="button"
+                                  className="w-full rounded px-1 py-1 text-left text-[11px] hover:bg-muted"
+                                  onClick={() =>
+                                    setTransferToByOid((m) => ({
+                                      ...m,
+                                      [meta.objectId!]: o.address,
+                                    }))
+                                  }
+                                >
+                                  {o.label}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      ) : null}
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-8 w-full text-[11px]"
+                        disabled={busy}
+                        onClick={() => {
+                          void (async () => {
+                            const oid = meta.objectId!
+                            const to = (transferToByOid[oid] || '').trim()
+                            if (!/^0x[a-fA-F0-9]{64}$/i.test(to)) {
+                              setError('Empfänger: volle 0x…-Adresse (64 Hex).')
+                              return
+                            }
+                            if (
+                              !window.confirm(
+                                `ImageNFT an ${to.slice(0, 12)}… senden? Besitz wechselt on-chain.`
+                              )
+                            ) {
+                              return
+                            }
+                            setBusy(true)
+                            setError('')
+                            try {
+                              const r = await transferEvidenceImageNft({
+                                objectId: oid,
+                                recipientAddress: to,
+                              })
+                              if (!r.ok) {
+                                setError(r.error)
+                                return
+                              }
+                              setOwnerItems((prev) => prev.filter((x) => x.objectId !== oid))
+                              clearSinglePreview()
+                              setInfo(`NFT gesendet · TX ${r.digest.slice(0, 16)}…`)
+                            } finally {
+                              setBusy(false)
+                            }
+                          })()
+                        }}
+                      >
+                        Senden
+                      </Button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        className="h-7 text-[11px]"
+                        onClick={() => {
+                          writeZeitkapselLastNftObjectId(meta.objectId!)
+                          setLeasePreferredOid(meta.objectId!)
+                          setMode('guthaben')
+                          setInfo(`NFT gesichert: ${meta.name || meta.objectId!.slice(0, 10)}… gewählt.`)
+                        }}
+                      >
+                        NFT gesichert…
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-[11px]"
+                        onClick={() => {
+                          writeZeitkapselLastNftObjectId(meta.objectId!)
+                          setLeasePreferredOid(meta.objectId!)
+                          setMode('zeitkapsel')
+                        }}
+                      >
+                        Verleihen…
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-[11px] text-destructive"
+                        disabled={busy}
+                        onClick={() => {
+                          void (async () => {
+                            if (
+                              !window.confirm(
+                                'ImageNFT unwiderruflich vernichten (burn)? Storage-Rebate kommt zurück.'
+                              )
+                            ) {
+                              return
+                            }
+                            setBusy(true)
+                            setError('')
+                            try {
+                              const oid = meta.objectId!
+                              const r = await burnEvidenceImageNft({ objectId: oid })
+                              if (!r.ok) {
+                                setError(r.error)
+                                return
+                              }
+                              setOwnerItems((prev) => prev.filter((x) => x.objectId !== oid))
+                              clearSinglePreview()
+                              setInfo(`NFT vernichtet · TX ${r.digest.slice(0, 16)}…`)
+                            } finally {
+                              setBusy(false)
+                            }
+                          })()
+                        }}
+                      >
+                        Vernichten
+                      </Button>
+                    </div>
+                  </div>
+                </details>
+              ) : null}
             </div>
           ) : null}
 
           {(mode === 'owner' || mode === 'object') && (ownerItems.length > 0 || ownerHasNext) ? (
             <div className="space-y-3">
               {ownerItems.length > 0 ? (
-                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  {ownerItems.map((it) => {
+                <div className="space-y-1.5">
+                  <Label htmlFor="gallery-filter" className="text-[11px]">
+                    Galerie filtern ({ownerItems.length} NFT
+                    {ownerItems.length === 1 ? '' : 's'}
+                    {galleryFilter.trim()
+                      ? ` · ${visibleOwnerItems.length} Treffer`
+                      : ''}
+                    )
+                  </Label>
+                  <Input
+                    id="gallery-filter"
+                    value={galleryFilter}
+                    onChange={(e) => setGalleryFilter(e.target.value)}
+                    placeholder="z. B. flappy · Name oder 0x…"
+                    className="h-8 text-[12px]"
+                    spellCheck={false}
+                  />
+                  {galleryFilter.trim() && visibleOwnerItems.length === 0 ? (
+                    <div className="space-y-1.5 rounded-md border border-amber-700/40 bg-amber-950/20 p-2">
+                      <p className="text-[11px] text-muted-foreground">
+                        Kein Treffer in der geladenen Liste.
+                        {/^0x[a-fA-F0-9]{64}$/i.test(galleryFilter.trim())
+                          ? ' Object-ID direkt laden?'
+                          : ' Tippe die volle Object-ID oder Aktualisieren.'}
+                      </p>
+                      {/^0x[a-fA-F0-9]{64}$/i.test(galleryFilter.trim()) ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-8 text-[11px]"
+                          disabled={busy}
+                          onClick={() => {
+                            const id = galleryFilter.trim()
+                            setQuery(id)
+                            void (async () => {
+                              setBusy(true)
+                              setError('')
+                              try {
+                                const r = await loadEvidenceImageFromObjectId(id)
+                                const ok = await applyLoadedEvidenceObject(r)
+                                if (!ok && !r.ok) setError(r.error || 'NFT nicht ladbar.')
+                                else setInfo('NFT geladen — steht oben in der Vorschau und in der Liste.')
+                              } catch (e) {
+                                setError(e instanceof Error ? e.message : String(e))
+                              } finally {
+                                setBusy(false)
+                              }
+                            })()
+                          }}
+                        >
+                          Object-ID laden
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              {visibleOwnerItems.length > 0 ? (
+                <ul className="grid grid-cols-1 gap-2">
+                  {visibleOwnerItems.map((it) => {
                     const storedPass =
                       it.rememberedPass ||
                       lookupEvidencePassphrase({ objectId: it.objectId, allowDefault: false }) ||
@@ -2183,29 +3096,81 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                       ...nftRoleBadgeLabels(it.objectId),
                       ...nftSpendPolicyBadgeParts(it.objectId, it.attrs),
                     ]
+                    const previewMime = galleryItemPreviewMime(it)
+                    const previewRaster = galleryPreviewIsRasterOrSvg(previewMime)
+                    const previewHtml = previewMime === 'text/html'
+                    const previewLab =
+                      Boolean(it.previewUrl) &&
+                      !previewRaster &&
+                      isEvidenceLabPayloadMime(previewMime)
+                    const isActivePreview =
+                      Boolean(meta?.objectId) &&
+                      meta!.objectId!.toLowerCase() === it.objectId.toLowerCase()
                     return (
-                    <li key={it.objectId} className="rounded-md border border-border p-2">
+                    <li
+                      key={it.objectId}
+                      className={`rounded-md border p-2.5 ${
+                        isActivePreview
+                          ? 'border-emerald-700/50 bg-emerald-950/15'
+                          : 'border-border bg-background/40'
+                      }`}
+                    >
                       <div className="flex gap-2">
-                        {it.previewUrl ? (
-                          <img
-                            src={it.previewUrl}
-                            alt=""
-                            className="h-14 w-14 shrink-0 rounded border border-border object-cover bg-muted/20"
-                          />
-                        ) : (
-                          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded border border-dashed border-border text-[9px] text-muted-foreground">
-                            {it.needsPassphrase ? 'PW' : '—'}
-                          </div>
-                        )}
+                        <button
+                          type="button"
+                          className="shrink-0"
+                          title="Auswahl oben zeigen (Vorschau)"
+                          onClick={() => {
+                            void (async () => {
+                              setBusy(true)
+                              setError('')
+                              try {
+                                const r = await loadEvidenceImageFromObjectId(it.objectId)
+                                const ok = await applyLoadedEvidenceObject(r)
+                                if (!ok && !r.ok) setError(r.error || 'NFT nicht ladbar.')
+                                else setInfo(`Auswahl: ${displayName}`)
+                              } catch (e) {
+                                setError(e instanceof Error ? e.message : String(e))
+                              } finally {
+                                setBusy(false)
+                              }
+                            })()
+                          }}
+                        >
+                          {it.previewUrl && previewRaster ? (
+                            <img
+                              src={it.previewUrl}
+                              alt=""
+                              className="h-14 w-14 rounded border border-border object-cover bg-muted/20"
+                            />
+                          ) : it.previewUrl && previewHtml ? (
+                            <div className="relative h-14 w-14 overflow-hidden rounded border border-sky-700/50 bg-white">
+                              <iframe
+                                title=""
+                                tabIndex={-1}
+                                sandbox="allow-scripts"
+                                src={it.previewUrl}
+                                className="pointer-events-none absolute left-0 top-0 h-[280px] w-[280px] origin-top-left scale-[0.2] border-0"
+                              />
+                            </div>
+                          ) : it.previewUrl && previewLab ? (
+                            <div className="flex h-14 w-14 flex-col items-center justify-center rounded border border-border bg-muted/30 text-[9px] font-medium text-muted-foreground">
+                              Lab
+                            </div>
+                          ) : (
+                            <div className="flex h-14 w-14 items-center justify-center rounded border border-dashed border-border text-[9px] text-muted-foreground">
+                              {it.needsPassphrase ? 'PW' : '—'}
+                            </div>
+                          )}
+                        </button>
                         <div className="min-w-0 flex-1 space-y-0.5">
                           <p className="truncate text-sm font-medium text-foreground" title={displayName}>
                             {displayName}
                           </p>
-                          {it.classification ? (
-                            <p className="text-[10px] text-muted-foreground">{it.classification}</p>
-                          ) : null}
-                          <p className="truncate font-mono text-[10px] text-muted-foreground" title={it.objectId}>
-                            {it.objectId.slice(0, 10)}…{it.objectId.slice(-6)}
+                          <p className="truncate text-[10px] text-muted-foreground">
+                            {[it.classification, previewMime || null, `${it.objectId.slice(0, 10)}…`]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </p>
                           {badges.length ? (
                             <p className="text-[10px] text-sky-100/90">{badges.join(' · ')}</p>
@@ -2225,27 +3190,6 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                           className="shrink-0"
                         />
                       </div>
-
-                      {it.previewUrl ? (
-                        <details className="mt-1.5">
-                          <summary className="cursor-pointer text-[10px] text-foreground">
-                            Bild groß
-                          </summary>
-                          <button
-                            type="button"
-                            className="mt-1 block w-full"
-                            title="Vollbild"
-                            onClick={() => setLightbox({ url: it.previewUrl!, name: displayName })}
-                          >
-                            <img
-                              src={it.previewUrl}
-                              alt={displayName}
-                              className="max-h-48 w-full rounded border border-border object-contain bg-muted/20"
-                            />
-                          </button>
-                          <p className="mt-0.5 text-[10px] text-muted-foreground">Tippen → Vollbild</p>
-                        </details>
-                      ) : null}
 
                       {it.needsPassphrase ? (
                         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -2291,6 +3235,7 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                                             ciphertext: undefined,
                                             error: undefined,
                                             rememberedPass: pass,
+                                            previewMime: dec.contentType,
                                             previewUrl: url,
                                           }
                                         : row
@@ -2314,126 +3259,192 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                         <p className="mt-1 text-xs text-destructive">{it.error}</p>
                       ) : null}
 
-                      {it.source !== 'url' ? (
-                        <details className="mt-1.5">
-                          <summary className="cursor-pointer text-[11px] font-medium text-foreground">
-                            Senden
-                          </summary>
-                          <div className="mt-2 space-y-1.5 rounded-md border border-primary/30 bg-primary/5 p-2">
-                            <Input
-                              className="h-8 w-full font-mono text-[11px]"
-                              value={transferToByOid[it.objectId] || ''}
-                              onChange={(e) =>
-                                setTransferToByOid((m) => ({ ...m, [it.objectId]: e.target.value }))
+                      {storedPass.trim().length >= 8 ? (
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-[11px]"
+                            onClick={() => {
+                              try {
+                                const wire = packNftShareV1Wire({
+                                  objectId: it.objectId,
+                                  passphrase: storedPass.trim(),
+                                  contentType: it.parsed?.mime,
+                                  name: displayName !== 'ImageNFT' ? displayName : undefined,
+                                })
+                                void copyTextSafe(wire)
+                                setInfo(
+                                  'Share-Wire kopiert — per E2EE an Käufer; Besitz separat unter „Senden“ transferieren.'
+                                )
+                              } catch (e) {
+                                setError(e instanceof Error ? e.message : String(e))
                               }
-                              placeholder="Empfänger 0x…"
-                              autoComplete="off"
-                              spellCheck={false}
-                            />
-                            {(() => {
-                              const to = (transferToByOid[it.objectId] || '').trim()
-                              const hit = recipientSelectOptions.find(
-                                (o) => o.address.toLowerCase() === to.toLowerCase()
-                              )
-                              return hit ? (
-                                <p className="text-[10px] text-muted-foreground">Kontakt: {hit.label}</p>
-                              ) : null
-                            })()}
-                            {recipientSelectOptions.length > 0 ? (
-                              <details className="rounded border border-border/50 bg-background/40 px-2 py-1">
-                                <summary className="cursor-pointer text-[10px] font-medium text-foreground">
-                                  Aus Telefonbuch
-                                </summary>
-                                <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto">
-                                  {recipientSelectOptions.map((o) => (
-                                    <li key={o.address}>
-                                      <button
-                                        type="button"
-                                        className="w-full rounded px-1.5 py-1 text-left text-[11px] hover:bg-muted"
-                                        onClick={() =>
-                                          setTransferToByOid((m) => ({
-                                            ...m,
-                                            [it.objectId]: o.address,
-                                          }))
-                                        }
-                                      >
-                                        {o.favorite ? '★ ' : ''}
-                                        {o.label}
-                                      </button>
-                                    </li>
-                                  ))}
-                                </ul>
-                              </details>
-                            ) : null}
-                            <Button
-                              type="button"
-                              size="sm"
-                              className="h-8 w-full text-[11px]"
-                              disabled={busy}
-                              onClick={() => {
-                                void (async () => {
-                                  const to = (transferToByOid[it.objectId] || '').trim()
-                                  if (!/^0x[a-fA-F0-9]{64}$/i.test(to)) {
-                                    setError('Empfänger: volle 0x…-Adresse (64 Hex) oder Telefonbuch.')
-                                    return
-                                  }
-                                  const pack = buildNftVaultHandoffFromLocal(it.objectId)
-                                  const extra = pack
-                                    ? `\n\nGesichertes Guthaben (${pack.kind}): Index (NFT+Vault) wird mitkopiert.`
-                                    : ''
-                                  if (
-                                    !window.confirm(
-                                      `ImageNFT an ${to.slice(0, 12)}… senden? Besitz wechselt on-chain.${extra}`
-                                    )
-                                  ) {
-                                    return
-                                  }
-                                  setBusy(true)
-                                  setError('')
-                                  try {
-                                    let handoffNote = ''
-                                    if (pack) {
-                                      const { bundle, compact } = preferOfflineHandoffText(pack)
-                                      const copied = await copyTextSafe(bundle)
-                                      try {
-                                        const url = await nftVaultHandoffToQrDataUrl(compact)
-                                        window.open(url, '_blank', 'noopener,noreferrer')
-                                      } catch {
-                                        /* QR optional */
-                                      }
-                                      handoffNote = copied.ok
-                                        ? ' Index in Zwischenablage.'
-                                        : ` Index:\n${bundle}`
-                                    }
-                                    const r = await transferEvidenceImageNft({
-                                      objectId: it.objectId,
-                                      recipientAddress: to,
-                                    })
-                                    if (!r.ok) {
-                                      setError(r.error)
-                                      return
-                                    }
-                                    setOwnerItems((prev) => prev.filter((x) => x.objectId !== it.objectId))
-                                    setInfo(`NFT gesendet · TX ${r.digest.slice(0, 16)}…${handoffNote}`)
-                                  } finally {
-                                    setBusy(false)
-                                  }
-                                })()
-                              }}
-                            >
-                              Senden
-                            </Button>
-                          </div>
-                        </details>
+                            }}
+                          >
+                            Share-Wire kopieren
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-8 text-[11px]"
+                            onClick={() => {
+                              void copyTextSafe(storedPass.trim())
+                              setInfo('Passphrase kopiert.')
+                            }}
+                          >
+                            Passphrase kopieren
+                          </Button>
+                        </div>
                       ) : null}
 
                       <details className="mt-1.5">
                         <summary className="cursor-pointer text-[11px] font-medium text-foreground">
-                          Mehr…
+                          Aktionen (Senden / Speichern / Vernichten…)
                         </summary>
                         <div className="mt-2 space-y-2">
+                          {it.previewUrl && previewRaster ? (
+                            <button
+                              type="button"
+                              className="block w-full"
+                              title="Vollbild"
+                              onClick={() => setLightbox({ url: it.previewUrl!, name: displayName })}
+                            >
+                              <img
+                                src={it.previewUrl}
+                                alt={displayName}
+                                className="max-h-40 w-full rounded border border-border object-contain bg-muted/20"
+                              />
+                            </button>
+                          ) : it.previewUrl && previewHtml ? (
+                            <iframe
+                              title={displayName}
+                              className="h-40 w-full rounded border border-border bg-white"
+                              sandbox="allow-scripts"
+                              src={it.previewUrl}
+                            />
+                          ) : it.previewUrl && previewLab ? (
+                            <p className="text-[10px] text-muted-foreground">
+                              Lab ({previewMime}) — Lab-Viewer in der Vorschau oben.
+                            </p>
+                          ) : null}
+
+                          {it.source !== 'url' ? (
+                            <div className="space-y-1.5 rounded-md border border-primary/30 bg-primary/5 p-2">
+                              <Label className="text-[10px]">Senden (Besitz)</Label>
+                              <Input
+                                className="h-8 w-full font-mono text-[11px]"
+                                value={transferToByOid[it.objectId] || ''}
+                                onChange={(e) =>
+                                  setTransferToByOid((m) => ({ ...m, [it.objectId]: e.target.value }))
+                                }
+                                placeholder="Empfänger 0x…"
+                                autoComplete="off"
+                                spellCheck={false}
+                              />
+                              {(() => {
+                                const to = (transferToByOid[it.objectId] || '').trim()
+                                const hit = recipientSelectOptions.find(
+                                  (o) => o.address.toLowerCase() === to.toLowerCase()
+                                )
+                                return hit ? (
+                                  <p className="text-[10px] text-muted-foreground">Kontakt: {hit.label}</p>
+                                ) : null
+                              })()}
+                              {recipientSelectOptions.length > 0 ? (
+                                <details className="rounded border border-border/50 bg-background/40 px-2 py-1">
+                                  <summary className="cursor-pointer text-[10px] font-medium text-foreground">
+                                    Aus Telefonbuch
+                                  </summary>
+                                  <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto">
+                                    {recipientSelectOptions.map((o) => (
+                                      <li key={o.address}>
+                                        <button
+                                          type="button"
+                                          className="w-full rounded px-1.5 py-1 text-left text-[11px] hover:bg-muted"
+                                          onClick={() =>
+                                            setTransferToByOid((m) => ({
+                                              ...m,
+                                              [it.objectId]: o.address,
+                                            }))
+                                          }
+                                        >
+                                          {o.favorite ? '★ ' : ''}
+                                          {o.label}
+                                        </button>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </details>
+                              ) : null}
+                              <Button
+                                type="button"
+                                size="sm"
+                                className="h-8 w-full text-[11px]"
+                                disabled={busy}
+                                onClick={() => {
+                                  void (async () => {
+                                    const to = (transferToByOid[it.objectId] || '').trim()
+                                    if (!/^0x[a-fA-F0-9]{64}$/i.test(to)) {
+                                      setError('Empfänger: volle 0x…-Adresse (64 Hex) oder Telefonbuch.')
+                                      return
+                                    }
+                                    const pack = buildNftVaultHandoffFromLocal(it.objectId)
+                                    const extra = pack
+                                      ? `\n\nGesichertes Guthaben (${pack.kind}): Index (NFT+Vault) wird mitkopiert.`
+                                      : ''
+                                    if (
+                                      !window.confirm(
+                                        `ImageNFT an ${to.slice(0, 12)}… senden? Besitz wechselt on-chain.${extra}`
+                                      )
+                                    ) {
+                                      return
+                                    }
+                                    setBusy(true)
+                                    setError('')
+                                    try {
+                                      let handoffNote = ''
+                                      if (pack) {
+                                        const { bundle, compact } = preferOfflineHandoffText(pack)
+                                        const copied = await copyTextSafe(bundle)
+                                        try {
+                                          const url = await nftVaultHandoffToQrDataUrl(compact)
+                                          window.open(url, '_blank', 'noopener,noreferrer')
+                                        } catch {
+                                          /* QR optional */
+                                        }
+                                        handoffNote = copied.ok
+                                          ? ' Index in Zwischenablage.'
+                                          : ` Index:\n${bundle}`
+                                      }
+                                      const r = await transferEvidenceImageNft({
+                                        objectId: it.objectId,
+                                        recipientAddress: to,
+                                      })
+                                      if (!r.ok) {
+                                        setError(r.error)
+                                        return
+                                      }
+                                      setOwnerItems((prev) => prev.filter((x) => x.objectId !== it.objectId))
+                                      if (meta?.objectId?.toLowerCase() === it.objectId.toLowerCase()) {
+                                        clearSinglePreview()
+                                      }
+                                      setInfo(`NFT gesendet · TX ${r.digest.slice(0, 16)}…${handoffNote}`)
+                                    } finally {
+                                      setBusy(false)
+                                    }
+                                  })()
+                                }}
+                              >
+                                Senden
+                              </Button>
+                            </div>
+                          ) : null}
+
                           <div className="flex flex-wrap gap-1.5">
-                            {it.previewUrl ? (
+                            {it.previewUrl && (previewRaster || previewHtml || previewLab) ? (
                               <Button
                                 type="button"
                                 size="sm"
@@ -2442,11 +3453,25 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                                 onClick={() => {
                                   const a = document.createElement('a')
                                   a.href = it.previewUrl!
-                                  a.download = `${(displayName || 'nft').replace(/[^\w\-]+/g, '_').slice(0, 48)}.png`
+                                  const ext =
+                                    previewMime === 'text/html'
+                                      ? 'html'
+                                      : previewMime === 'image/svg+xml'
+                                        ? 'svg'
+                                        : previewMime === 'image/jpeg'
+                                          ? 'jpg'
+                                          : previewMime === 'image/webp'
+                                            ? 'webp'
+                                            : previewMime === 'image/gif'
+                                              ? 'gif'
+                                              : previewMime === 'application/json'
+                                                ? 'json'
+                                                : 'bin'
+                                  a.download = `${(displayName || 'nft').replace(/[^\w\-]+/g, '_').slice(0, 48)}.${ext}`
                                   a.click()
                                 }}
                               >
-                                Bild speichern
+                                {previewRaster ? 'Bild speichern' : 'Datei speichern'}
                               </Button>
                             ) : null}
                             <Button
@@ -2481,6 +3506,16 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                               {galleryLeaseOid === it.objectId.toLowerCase()
                                 ? 'Leihe ausblenden'
                                 : 'Verleihen…'}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-[11px]"
+                              disabled={busy}
+                              onClick={() => openLabViewerForObjectId(it.objectId)}
+                            >
+                              Lab-Viewer
                             </Button>
                             {storedPass ? (
                               <Button
@@ -2610,6 +3645,9 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                                       return
                                     }
                                     setOwnerItems((prev) => prev.filter((x) => x.objectId !== it.objectId))
+                                    if (meta?.objectId?.toLowerCase() === it.objectId.toLowerCase()) {
+                                      clearSinglePreview()
+                                    }
                                     setInfo(`NFT vernichtet · TX ${r.digest.slice(0, 16)}…`)
                                   } finally {
                                     setBusy(false)

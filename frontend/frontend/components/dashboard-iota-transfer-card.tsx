@@ -23,6 +23,8 @@ import {
   ChatViewEvidenceImageViewerButton,
   NFT_WALLET_MODES,
 } from '@/frontend/components/chat-view-evidence-image-viewer'
+import { openLabNftViewer } from '@/frontend/lib/lab-nft-viewer'
+import { getConfiguredDirectIotaRpcUrl } from '@/frontend/lib/direct-iota-rpc'
 import {
   countSecuredNftObjects,
   DashboardNftSecuredBalanceAmount,
@@ -396,6 +398,21 @@ export function DashboardIotaTransferCard({
       openNonce={nftGalleryOpenNonce}
       triggerClassName="inline-flex h-auto w-auto items-center justify-center gap-1.5 rounded-md border border-border bg-muted/40 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted [&>svg]:mr-0 [&>svg]:h-3.5 [&>svg]:w-3.5"
     />
+  )
+
+  const labViewerButton = (
+    <button
+      type="button"
+      title={t('iota.labViewerTitle')}
+      aria-label={t('iota.labViewer')}
+      className="inline-flex h-auto w-auto items-center justify-center gap-1.5 rounded-md border border-border bg-muted/40 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
+      onClick={() => {
+        const r = openLabNftViewer({ rpcUrl: getConfiguredDirectIotaRpcUrl() })
+        if (!r.ok) window.alert(r.error)
+      }}
+    >
+      {t('iota.labViewer')}
+    </button>
   )
 
   const receiveDialog = (
@@ -777,6 +794,7 @@ export function DashboardIotaTransferCard({
               {t('iota.receive')}
             </button>
             {nftButton}
+            {labViewerButton}
           </div>
           {transferOpen ? <div className="mt-3 border-t border-border/60 pt-3">{sendSection}</div> : null}
         </div>
@@ -801,6 +819,7 @@ export function DashboardIotaTransferCard({
             {t('iota.receive')}
           </button>
           {nftButton}
+          {labViewerButton}
         </div>
         {sendSection}
       </div>

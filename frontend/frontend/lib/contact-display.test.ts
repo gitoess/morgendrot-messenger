@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { ContactMeshEntryClient } from '@/frontend/lib/api'
-import { contactDisplayLabel, lookupContactEntry } from './contact-display'
+import { contactDisplayLabel, lookupContactEntry, resolveSelfDisplayName } from './contact-display'
 
 function entry(label: string): ContactMeshEntryClient {
   return { label }
@@ -33,5 +33,14 @@ describe('contactDisplayLabel', () => {
       '0xaa': entry('   '),
     }
     expect(contactDisplayLabel(directory, '0xaa')).toBeNull()
+  })
+})
+
+describe('resolveSelfDisplayName', () => {
+  it('Telefonbuch-Label vor Fallback Ich', () => {
+    const me = '0x' + 'a'.repeat(64)
+    expect(resolveSelfDisplayName({ [me]: entry('ich1') }, me)).toBe('ich1')
+    expect(resolveSelfDisplayName({}, me)).toBe('Ich')
+    expect(resolveSelfDisplayName({}, '')).toBe('Ich')
   })
 })

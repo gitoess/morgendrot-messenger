@@ -7,7 +7,11 @@
 
 import { encodeImageDataToJpeg } from '@/frontend/lib/image-encode/wasm-mozjpeg'
 import { dataUrlToImageBitmap } from '@/frontend/lib/image-encode/wasm-lora-canvas'
-import { EVIDENCE_IMAGE_MAX_RAW_BYTES } from '@/frontend/lib/evidence-onchain-image'
+import {
+  EVIDENCE_IMAGE_MAX_RAW_BYTES,
+  isEvidenceLabPayloadMime,
+  isEvidenceRasterImageMime,
+} from '@/frontend/lib/evidence-onchain-image'
 
 /** Soft-Ziel wie IOTA-Nachrichten (~12 KB); darunter wird nicht neu kodiert. */
 export const EVIDENCE_MINT_TARGET_BYTES = 12_000
@@ -62,6 +66,15 @@ export async function prepareEvidenceImageForMint(
   const originalBytes = plainBytes.length
   const ct = (contentType || 'image/jpeg').toLowerCase()
   if (!plainBytes.length) {
+    return { bytes: plainBytes, contentType: ct, resized: false, originalBytes }
+  }
+  /** Lab-HTML/SVG/Text: kein JPEG-Fit — hart Cap. */
+  if (isEvidenceLabPayloadMime(ct) || (ct.startsWith('text/') && !isEvidenceRasterImageMime(ct))) {
+    if (originalBytes > EVIDENCE_IMAGE_MAX_RAW_BYTES) {
+      throw new Error(
+        `Lab-Payload zu groß (${originalBytes} B, max. ${EVIDENCE_IMAGE_MAX_RAW_BYTES} B on-chain). Kein „ohne Limit“.`
+      )
+    }
     return { bytes: plainBytes, contentType: ct, resized: false, originalBytes }
   }
   if (originalBytes <= targetBytes) {

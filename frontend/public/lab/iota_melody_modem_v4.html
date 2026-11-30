@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="de"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Melody-Modem v4</title>
+<style>
+:root{--b:#0f172a;--c:#1e293b;--p:#0b1120;--a:#10b981;--y:#38bdf8;--t:#f1f5f9;--m:#94a3b8;--w:#fbbf24}
+*{box-sizing:border-box;font-family:system-ui,sans-serif}body{margin:0;background:var(--b);color:var(--t);padding:10px;display:flex;justify-content:center}
+.app{width:100%;max-width:720px;background:var(--c);border:1px solid #334155;border-radius:12px;padding:12px}
+h1{margin:0 0 3px;font-size:15px;color:var(--y)}.sub{font-size:10px;color:var(--m);margin:0 0 8px;line-height:1.35}
+.row{display:flex;gap:5px;flex-wrap:wrap;margin:0 0 7px;align-items:center}
+input,select,button{font-size:11px;border-radius:7px;border:1px solid #475569;padding:7px 8px}
+input,select{flex:1;min-width:90px;background:var(--p);color:var(--t)}
+button{background:#334155;color:var(--t);font-weight:600;cursor:pointer}
+.p{background:var(--a);color:#052e16;border-color:var(--a)}.c{background:var(--y);color:#082f49;border-color:var(--y)}
+.pads{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:8px 0}
+.pad{background:var(--p);border:2px solid #334155;border-radius:7px;padding:6px 3px;text-align:center;cursor:pointer;font-size:10px}
+.pad.on{border-color:var(--a);background:#064e3b}.k{color:var(--m);font-size:8px}
+.box{background:var(--p);border:1px solid #334155;border-radius:8px;padding:8px;margin-top:8px}
+.box h2{margin:0 0 5px;font-size:11px;color:var(--a)}
+.out{font:11px ui-monospace,monospace;background:#020617;padding:7px;border-radius:6px;min-height:32px;color:var(--y);word-break:break-all}
+.n,.s{font-size:10px;margin-top:4px}.n{color:var(--m);font-family:ui-monospace,monospace;max-height:36px;overflow:auto}.s{color:var(--w)}
+.hint{font-size:9px;color:var(--m);line-height:1.35;margin-top:5px}.badge{font-size:9px;border:1px solid #334155;border-radius:99px;padding:2px 6px;color:var(--m)}
+.ok{color:#6ee7b7}.bad{color:#fca5a5}
+</style></head><body>
+<div class="app">
+<h1>Melody-Modem v4</h1>
+<p class="sub">16-FSK · optional <b>AES-CTR+16-Bit-MAC</b> (Lab, 6 B Overhead: Salt4+MAC2) · offen: <b>Fletcher-16</b> (kein Crypto). Opus-Chat-Cap 10752. Mint Pure-Arg &lt;16000. Mic nur vertrauenswürdige Lab-NFTs.</p>
+<div class="row">
+<input id="t" list="w" value="IOTA OK" placeholder="Text"><datalist id="w"></datalist>
+<input id="pw" type="password" placeholder="PW optional (leer=offen)" style="max-width:150px;flex:0 0 auto" oninput="modeLbl()">
+<select id="sc"><option value="0">C-Dur</option><option value="1">A-Moll</option><option value="2">Hirajoshi</option></select>
+</div>
+<div class="row">
+<select id="ins"><option value="triangle">E-Piano</option><option value="sine">Harfe</option><option value="sawtooth">Flöte</option><option value="square">Chip</option></select>
+<select id="pd"><option value="0">P1</option><option value="1">P2</option><option value="2">P3</option><option value="3">P4</option></select>
+<button type="button" onclick="ap()">Pad</button>
+<select id="rt" onchange="ur()"><option value="f">Schnell</option><option value="o" selected>Opus-Safe</option><option value="s">Sicher</option></select>
+<span class="badge" id="sp"></span><span class="badge" id="md">Codiert (offen)</span>
+</div>
+<div class="row">
+<button type="button" class="p" onclick="play(V('t'))">▶</button>
+<button type="button" class="c" onclick="exOpus(V('t'))">⬇ Opus/Ogg</button>
+<button type="button" onclick="exWav(V('t'))">⬇ WAV</button>
+<button type="button" onclick="cp()">Freqs</button>
+</div>
+<div class="pads" id="pg"></div>
+<div class="box">
+<h2>Empfänger</h2>
+<div class="row">
+<button type="button" class="p" onclick="decCur()">Intern</button>
+<button type="button" onclick="E('af').click()">📂 Audio</button>
+<button type="button" id="mb" onclick="mic()">Mikrofon</button>
+<input type="file" id="af" accept=".wav,.ogg,.opus,.webm,audio/*" hidden onchange="decFile(this.files[0])">
+</div>
+<div class="out" id="do">Bereit</div>
+<div class="n" id="ns">—</div>
+<div class="s" id="st"></div>
+<p class="hint">Offen=Fletcher-16 Integrität. Mit PW=AES-CTR+kurzer MAC (Lab≠MORGIMGE1/E2EE). Chat: Opus-Safe+Cap-Anzeige. Fremde HTML-NFTs+Mic meiden.</p>
+</div>
+</div>
+<script>
+const W=["Hallo","IOTA","Treffen","OK","Hilfe","Start","Stopp","Sicher","Test","Danke","Code"];
+W.forEach(x=>{const o=document.createElement("option");o.value=x;E("w").appendChild(o)});
+const SC=[
+{n:"C-Dur",f:[523.25,587.33,659.25,783.99,880,1046.5,1174.66,1318.51,1567.98,1760,2093,2349.32,2637.02,3135.96,3520,4186.01]},
+{n:"A-Moll",f:[440,493.88,523.25,587.33,659.25,698.46,783.99,880,987.77,1046.5,1174.66,1318.51,1396.91,1567.98,1760,1975.53]},
+{n:"Hirajoshi",f:[493.88,523.25,622.25,739.99,830.61,987.77,1046.5,1244.51,1479.98,1661.22,1975.53,2093,2489.02,2959.96,3322.44,3951.07]}
+];
+const HDR=[698.46,830.61,987.77],SF=880,TF=783.99,CHAT=10752,IT=1e4;
+let TD=.09,AC=null,PW=["HALLO","IOTA","OK","TREFFEN"],MS=null,MT=null;
+function E(i){return document.getElementById(i)}
+function V(i){return E(i).value}
+function S(m){E("st").textContent=m}
+function modeLbl(){E("md").textContent=V("pw")?"Verschlüsselt (AES-CTR+MAC)":"Codiert (offen)"}
+function ur(){const r=V("rt");TD=r==="s"?.12:r==="o"?.09:.07;E("sp").textContent=(1/TD).toFixed(1)+"/s · "+(r==="o"?"Opus-Safe":r==="s"?"Sicher":"Schnell")}
+function ctx(){if(!AC)AC=new(window.AudioContext||window.webkitAudioContext);if(AC.state==="suspended")AC.resume();return AC}
+function fl16(b){let a=0,c=0;for(const x of b){a=(a+x)%255;c=(c+a)%255}return((c<<8)|a)&65535}
+function sid(){return Math.min(2,Math.max(0,+V("sc")||0))}
+function u8(a){return a instanceof Uint8Array?a:Uint8Array.from(a)}
+async function kdf(pw,salt){
+  const mat=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),{name:"PBKDF2"},!1,["deriveBits"]);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:IT,hash:"SHA-256"},mat,256);
+  return new Uint8Array(bits)
+}
+async function aesCtr(keyBytes,iv,data,enc){
+  const key=await crypto.subtle.importKey("raw",keyBytes,{name:"AES-CTR"},!1,[enc?"encrypt":"decrypt"]);
+  const out=await crypto.subtle[enc?"encrypt":"decrypt"]({name:"AES-CTR",counter:iv,length:64},key,data);
+  return new Uint8Array(out)
+}
+async function mac16(keyBytes,msg){
+  const k=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},!1,["sign"]);
+  const sig=new Uint8Array(await crypto.subtle.sign("HMAC",k,msg));
+  return (sig[0]<<8)|sig[1]
+}
+async function wireBytes(text){
+  const plain=u8(new TextEncoder().encode(text||"")),pw=V("pw");
+  if(!pw){const f=fl16(plain);return{bytes:Uint8Array.of(...plain,f>>8,f&255),mode:"open",tag:f}}
+  const salt=crypto.getRandomValues(new Uint8Array(4));
+  const kb=await kdf(pw,salt);
+  const iv=new Uint8Array(16);iv.set(salt);
+  const ct=await aesCtr(kb,iv,plain,1);
+  const m=await mac16(kb,Uint8Array.of(...salt,...ct));
+  return{bytes:Uint8Array.of(1,...salt,...ct,m>>8,m&255),mode:"enc",tag:m}
+}
+async function unwrap(bytes,pwHint){
+  const b=u8(bytes);
+  if(b.length>=2&&b[0]===1){
+    const pw=pwHint||V("pw");if(!pw)return{ok:0,t:"",m:"⚠ Verschlüsselt — Passwort eingeben"};
+    if(b.length<7)return{ok:0,t:"",m:"Zu kurz (enc)"};
+    const salt=b.slice(1,5),ct=b.slice(5,-2),got=(b[b.length-2]<<8)|b[b.length-1];
+    const kb=await kdf(pw,salt);const iv=new Uint8Array(16);iv.set(salt);
+    const exp=await mac16(kb,Uint8Array.of(...salt,...ct));
+    if(got!==exp)return{ok:0,t:"",m:"⚠ MAC fehlgeschlagen (PW/Bitfehler)"};
+    try{const pt=await aesCtr(kb,iv,ct,0);return{ok:1,t:new TextDecoder().decode(pt),m:"✓ Verschlüsselt (AES-CTR+MAC) OK"}}
+    catch{return{ok:0,t:"",m:"Decrypt fail"}}
+  }
+  if(b.length<2)return{ok:0,t:"",m:"Zu kurz"};
+  const body=b.slice(0,-2),got=(b[b.length-2]<<8)|b[b.length-1],ex=fl16(body);
+  let t="";try{t=new TextDecoder().decode(body)}catch{t="[err]"}
+  return got===ex?{ok:1,t,m:"✓ Codiert (offen) · Fletcher-16 OK"}:{ok:0,t,m:"⚠ Fletcher-16 fehlgeschlagen"}
+}
+function toFreqs(bytes,fs){
+  const id=fs!=null?fs:sid(),F=SC[id].f,seq=[SF,HDR[id]];
+  for(const x of bytes){seq.push(F[(x>>4)&15],F[x&15])}
+  seq.push(TF);return{seq,id}
+}
+function near(f,L,tol){let bi=-1,d=1e9;for(let i=0;i<L.length;i++){const x=Math.abs(f-L[i]);if(x<d){d=x;bi=i}}return d<=tol?bi:-1}
+function nibbles(det){
+  let on=0,id=-1,ph="s",nib=[];
+  for(const f of det){
+    if(Math.abs(f-SF)<40){on=1;id=-1;ph="s";nib.length=0;continue}
+    if(!on)continue;if(Math.abs(f-TF)<40)break;
+    if(ph==="s"){const i=near(f,HDR,40);if(i>=0){id=i;ph="d"}continue}
+    if(id<0)continue;const n=near(f,SC[id].f,48);if(n>=0)nib.push(n)
+  }
+  const bytes=[];for(let i=0;i+1<nib.length;i+=2)bytes.push((nib[i]<<4)|nib[i+1]);
+  return{bytes:Uint8Array.from(bytes),id}
+}
+function sch(c,seq,dest,t0){
+  const ty=V("ins")||"triangle";
+  seq.forEach((f,i)=>{
+    const o=c.createOscillator(),g=c.createGain(),t=t0+i*TD;
+    o.type=ty;o.frequency.setValueAtTime(f,t);
+    g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.2,t+.005);
+    g.gain.setValueAtTime(.2,t+TD-.01);g.gain.linearRampToValueAtTime(.001,t+TD);
+    o.connect(g);g.connect(dest);o.start(t);o.stop(t+TD)
+  });
+  return seq.length*TD
+}
+async function play(text){
+  if(!text)return;const w=await wireBytes(text),{seq,id}=toFreqs(w.bytes);
+  E("ns").textContent=SC[id].n+" · "+w.mode+" · "+seq.length+"T";
+  const c0=ctx();S((w.mode==="enc"?"Verschlüsselt":"Codiert (offen)")+" · "+sch(c0,seq,c0.destination,c0.currentTime+.03).toFixed(2)+"s")
+}
+async function decCur(){const w=await wireBytes(V("t")),r=await unwrap(w.bytes);E("do").textContent=r.t||"(leer)";S(r.m)}
+async function cp(){const w=await wireBytes(V("t"));navigator.clipboard?.writeText(toFreqs(w.bytes).seq.map(f=>Math.round(f)).join(","));S("kopiert")}
+function gz(s,sr,f){const k=Math.round(s.length*f/sr),w=2*Math.PI*k/s.length,co=2*Math.cos(w);let q0=0,q1=0,q2=0;for(let i=0;i<s.length;i++){q0=co*q1-q2+s[i];q2=q1;q1=q0}return q1*q1+q2*q2-q1*q2*co}
+function detPCM(data,sr){
+  const step=Math.max(8,Math.floor(sr*TD)),tg=[SF,TF,...HDR,...SC[0].f,...SC[1].f,...SC[2].f],u=[...new Set(tg.map(x=>Math.round(x*100)/100))],o=[];
+  for(let p=0;p+step<=data.length;p+=step){
+    const sl=data.subarray(p+Math.floor(step*.12),p+Math.floor(step*.88));let bf=0,bm=0;
+    for(const f of u){const m=gz(sl,sr,f);if(m>bm){bm=m;bf=f}}
+    if(bm>.4)o.push(bf)
+  }
+  return o
+}
+async function decFile(file){
+  if(!file)return;S("decode "+file.name);
+  try{const c=ctx(),ab=await c.decodeAudioData((await file.arrayBuffer()).slice(0)),nb=nibbles(detPCM(ab.getChannelData(0),ab.sampleRate)),r=await unwrap(nb.bytes);
+    E("do").textContent=r.t||"(kein Signal)";E("ns").textContent=nb.bytes.length+" B";S(r.m)
+  }catch(e){S("decode: "+e.message)}
+}
+function mime(){for(const m of["audio/webm;codecs=opus","audio/ogg;codecs=opus","audio/webm","audio/ogg"])if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m))return m;return""}
+function chatLbl(sz){return sz<=CHAT?'<span class="ok">OK für Chat ('+sz+' B ≤'+CHAT+')</span>':'<span class="bad">Zu groß für Chat ('+sz+' B &gt;'+CHAT+')</span>'}
+async function exOpus(text){
+  if(!text)return;const m=mime();if(!m){S("kein Opus MediaRecorder");return}
+  const w=await wireBytes(text),{seq,id}=toFreqs(w.bytes),c0=ctx(),dest=c0.createMediaStreamDestination();
+  let rec;try{rec=new MediaRecorder(dest.stream,{mimeType:m,audioBitsPerSecond:16e3})}catch{rec=new MediaRecorder(dest.stream,{mimeType:m})}
+  const ch=[];const done=new Promise((res,rej)=>{rec.ondataavailable=e=>{if(e.data?.size)ch.push(e.data)};rec.onerror=()=>rej(Error("rec"));rec.onstop=()=>res()});
+  rec.start(40);const dur=sch(c0,seq,dest,c0.currentTime+.05);await new Promise(r=>setTimeout(r,Math.ceil((dur+.25)*1e3)));if(rec.state!=="inactive")rec.stop();await done;
+  const blob=new Blob(ch,{type:m}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="melody_v4."+(m.includes("ogg")?"ogg":"webm");a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2e3);
+  E("st").innerHTML=(w.mode==="enc"?"Verschlüsselt":"Codiert (offen)")+" · "+SC[id].n+" · Opus "+(blob.size/1024).toFixed(1)+"KB · "+chatLbl(blob.size)
+}
+async function exWav(text){
+  if(!text)return;const w=await wireBytes(text),{seq,id}=toFreqs(w.bytes),sr=16e3,sp=Math.floor(sr*TD),n=seq.length*sp,buf=new ArrayBuffer(44+n*2),v=new DataView(buf);
+  const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  ws(0,"RIFF");v.setUint32(4,36+n*2,1);ws(8,"WAVE");ws(12,"fmt ");v.setUint32(16,16,1);v.setUint16(20,1,1);v.setUint16(22,1,1);
+  v.setUint32(24,sr,1);v.setUint32(28,sr*2,1);v.setUint16(32,2,1);v.setUint16(34,16,1);ws(36,"data");v.setUint32(40,n*2,1);
+  let o=44;for(const f of seq)for(let i=0;i<sp;i++){const e=Math.min(1,i/80)*Math.min(1,(sp-i)/80);v.setInt16(o,Math.sin(2*Math.PI*f*(i/sr))*.55*e*32767,1);o+=2}
+  const blob=new Blob([buf],{type:"audio/wav"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="melody_v4.wav";a.click();
+  E("st").innerHTML="WAV "+(blob.size/1024).toFixed(1)+"KB (meist &gt;Chat) · "+(w.mode==="enc"?"Verschlüsselt":"offen")+" · "+SC[id].n
+}
+async function mic(){
+  const b=E("mb");
+  if(MS){MS.getTracks().forEach(t=>t.stop());MS=null;clearInterval(MT);b.textContent="Mikrofon";S("Mic aus");return}
+  try{
+    const c=ctx();MS=await navigator.mediaDevices.getUserMedia({audio:1});
+    const src=c.createMediaStreamSource(MS),an=c.createAnalyser();an.fftSize=2048;src.connect(an);
+    const buf=new Float32Array(an.fftSize),tg=[SF,TF,...HDR,...SC.flatMap(x=>x.f)];let live=[];
+    b.textContent="Stop";S("Mic — nur vertrauenswürdige Lab-NFTs");
+    MT=setInterval(async()=>{
+      an.getFloatTimeDomainData(buf);let bf=0,bm=0;for(const f of tg){const m=gz(buf,c.sampleRate,f);if(m>bm){bm=m;bf=f}}
+      if(bm>1&&live[live.length-1]!==bf){live.push(bf);if(live.length>400)live=live.slice(-300);const r=await unwrap(nibbles(live).bytes);if(r.t)E("do").textContent=r.t;if(r.m)S(r.m)}
+    },50)
+  }catch(e){S("Mic: "+e.message)}
+}
+function rp(){const g=E("pg");g.innerHTML="";PW.forEach((w,i)=>{const d=document.createElement("div");d.className="pad";d.innerHTML="<div class=k>P"+(i+1)+"</div>"+w.replace(/[&<>]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[m]));d.onclick=()=>tp(i);g.appendChild(d)})}
+function ap(){const i=+V("pd"),v=V("t").trim();if(!v)return;PW[i]=v;rp()}
+function tp(i){E("pg").children[i]?.classList.add("on");setTimeout(()=>E("pg").children[i]?.classList.remove("on"),180);E("t").value=PW[i];play(PW[i])}
+document.addEventListener("keydown",e=>{if(document.activeElement.tagName==="INPUT")return;if("1234".includes(e.key))tp(+e.key-1)});
+ur();rp();modeLbl();
+</script></body></html>

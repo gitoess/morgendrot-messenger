@@ -48,8 +48,17 @@ export type AttachmentIngestSuccess = {
   compactMeta: CompactAttachmentMeta
 }
 
+/**
+ * Textartige Anhänge über denselben .txt-Wire-Pfad (kein HTML-Render im Inbox).
+ * Nicht: PDF/EXE/Wasm (Malware / Cap) — bewusst abgelehnt.
+ */
 function isTxtFile(file: File): boolean {
-  return file.type === 'text/plain' || /\.txt$/i.test(file.name)
+  const t = (file.type || '').toLowerCase()
+  if (t === 'text/plain' || t === 'text/html' || t === 'text/markdown' || t === 'application/json') {
+    return true
+  }
+  if (t === 'image/svg+xml') return true
+  return /\.(txt|html?|md|svg|abc|json)$/i.test(file.name)
 }
 
 /** Einige Browser/Geräte liefern bei Drag&Drop leeren `type` – Endung als Fallback. */
@@ -77,7 +86,7 @@ export function validateCompactPickFileType(file: File): AttachmentIngestFailure
     return {
       ok: false,
       message:
-        'Unterstützt: Bilder (.jpg, .png, .webp, …), Text (.txt) oder Opus/Ogg (.opus, .ogg). PDF folgt später.',
+        'Unterstützt: Bilder (.jpg/.png/.webp/…), Text/Lab als Textwire (.txt/.html/.svg/.md/.json/.abc) oder Opus/Ogg. Nicht: PDF/EXE/Wasm (Backlog).',
       idleMs: 5000,
     }
   }

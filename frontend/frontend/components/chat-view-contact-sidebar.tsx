@@ -50,6 +50,7 @@ import {
   showTelegramAlarmOnSendPath,
 } from '@/frontend/lib/send-path-inbox-source-filter'
 import { ChatViewSelfProfileDialog } from '@/frontend/components/chat-view-self-profile-dialog'
+import { resolveSelfDisplayName } from '@/frontend/lib/contact-display'
 import type { ChatViewMyWalletIdInlineProps } from '@/frontend/components/chat-view-my-wallet-id-inline'
 
 export type ChatViewContactSidebarProps = {
@@ -293,6 +294,10 @@ export function ChatViewContactSidebar(p: ChatViewContactSidebarProps) {
   )
 
   const selfSubtitle = 'Profil & QR'
+  const selfDisplayName = resolveSelfDisplayName(
+    p.directory,
+    p.myAddress ?? p.selfProfile?.myAddressLine
+  )
 
   const q = (p.searchQuery ?? '').trim().toLowerCase()
   const filterItem = (item: ConversationSidebarItem) => {
@@ -337,7 +342,11 @@ export function ChatViewContactSidebar(p: ChatViewContactSidebarProps) {
   const showGroupsSection = !q || filteredGroups.length > 0 || Boolean(showTelegramAlarm) || Boolean(p.onOpenGroupSettings)
   const showSelfRow =
     p.selfProfile &&
-    (!q || q === 'ich' || 'ich'.startsWith(q) || selfSubtitle.toLowerCase().includes(q))
+    (!q ||
+      q === 'ich' ||
+      'ich'.startsWith(q) ||
+      selfDisplayName.toLowerCase().includes(q) ||
+      selfSubtitle.toLowerCase().includes(q))
 
   const openSelfProfile = () => setSelfProfileOpen(true)
 
@@ -386,7 +395,7 @@ export function ChatViewContactSidebar(p: ChatViewContactSidebarProps) {
         <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
           {showSelfRow ? (
             <SidebarRow
-              title="Ich"
+              title={selfDisplayName}
               subtitle={selfSubtitle}
               active={p.activeSelfSelected === true}
               avatarKey={(p.myAddress ?? p.selfProfile?.myAddressLine ?? '').trim()}
@@ -401,7 +410,7 @@ export function ChatViewContactSidebar(p: ChatViewContactSidebarProps) {
                 }
                 openSelfProfile()
               }}
-              moreLabel="Mehr zu Ich"
+              moreLabel={`Mehr zu ${selfDisplayName}`}
             />
           ) : null}
 

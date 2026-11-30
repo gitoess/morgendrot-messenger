@@ -19,7 +19,7 @@ Echte Bild-Object-IDs z. B. aus Mint-Events / Explorer.
 Ablauf:
 
 1. **Object-ID** → `getObject` → `ImageNFT` / `image_data` **oder** URL-NFT (`url` / IPFS in Description, z. B. `SimpleNFT`) → lokal bzw. Gateway-Bild  
-2. **Besitzer-Adresse** → `getOwnedObjects` StructType `…::image_nft::ImageNFT`, **10er-Seiten** (Galerie filtert weiter auf ImageNFT; fremde URL-NFTs per Object-ID laden)  
+2. **Besitzer-Adresse** → `getOwnedObjects` StructType `…::image_nft::ImageNFT` (bis **50**/Seite + Aktivität-Nachladen; Galerie-Filter Name/ID; fremde URL-NFTs per Object-ID)  
 3. **On-Chain / NFT** (Posteingang-Toolbar) → Tabs ohne Auto-Laden; **Eigene NFT anzeigen** oder Adresse/Object suchen  
  
 
@@ -39,7 +39,7 @@ Ablauf:
 | Client **MORGIMGE1** | Ciphertext in `image_data` | Passphrase **nur off-chain** |
 
 **Mint-UI:** Werkzeuge → Minten → Datei, Klassifikation, optionale Attribute, optional verschlüsseln.  
-Auto-Verkleinerung (~12 KB), Gas ≥ 200 M MIST. Attribute: siehe §2.
+Auto-Verkleinerung (~12 KB). **Hart:** PTB Pure-Arg max. **16384** B → Client-Cap `EVIDENCE_IMAGE_MAX_RAW_BYTES=16000` (nicht 100 KB). Gas ≥ 200 M MIST. Attribute: siehe §2.
 
 UI: Posteingang → **On-Chain / NFT**  
 Code: `evidence-*-*.ts`, `evidence-mailbox-plain-scan.ts`, `chat-view-evidence-image-viewer.tsx`
@@ -96,4 +96,5 @@ Zusatz-Attribute: UI max. 6; **aktuell** in `description` als `[morg-attrs]` (de
 1. ~~Object-ID / Owner / Mint / Wire~~  
 2. ~~Klassifikation + freie Attrs in description~~ / ~~NFT anzeigen Toolbar~~  
 3. Move-Modul optional ins Morgendrot-Repo; DF-Attribute nur mit neuem Deploy  
-4. Fremd-Klartext-Scanner **nicht** als Messenger-Kern
+4. Fremd-Klartext-Scanner **nicht** als Messenger-Kern  
+5. **Lab-Viewer-Button + Lab-Mint-MIME** (2026-11-30) — `docs/UNIVERSAL-NFT-VIEWER-KRITIK.md`; Visionen → `docs/IDEEN-BACKLOG.md` § Zukunftsvisionen

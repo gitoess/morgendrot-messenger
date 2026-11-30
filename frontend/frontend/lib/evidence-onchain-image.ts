@@ -10,7 +10,13 @@
 import { isEvidenceImageEncryptedBlob } from '@/frontend/lib/evidence-image-crypto'
 
 /** ~100 KB Rohdaten — Puffer für Overhead unter typischen TX-Limits. */
-export const EVIDENCE_IMAGE_MAX_RAW_BYTES = 100_000
+/**
+ * Hartes Chain-/SDK-Limit für PTB-Pure-Args (`vector<u8>`): 16384 Bytes inkl. BCS-Länge.
+ * Früher 100_000 — Mint scheiterte bei Lab-HTML (&gt;16 KB) mit „maximum pure argument size is 16384“.
+ */
+export const IOTA_PURE_ARG_MAX_BYTES = 16_384
+/** Sicheres Nutzlast-Maximum für image_data (Reserve für BCS-Längenprefix). */
+export const EVIDENCE_IMAGE_MAX_RAW_BYTES = 16_000
 
 export const EVIDENCE_IMAGE_OWNER_PAGE_SIZE = 10
 
@@ -212,9 +218,21 @@ export function extractNftMediaUrlFromFields(
   return null
 }
 
+function isUint8ArrayBytes(raw: unknown): raw is Uint8Array {
+  if (raw instanceof Uint8Array) return true
+  // Cross-realm (Vitest/jsdom): TextEncoder.encode() kann anderes Uint8Array sein.
+  return Object.prototype.toString.call(raw) === '[object Uint8Array]'
+}
+
 function bytesFromUnknown(raw: unknown): Uint8Array | null {
   if (raw == null) return null
-  if (raw instanceof Uint8Array) return raw
+  if (isUint8ArrayBytes(raw)) {
+    return raw instanceof Uint8Array ? raw : new Uint8Array(raw as ArrayBufferView as Uint8Array)
+  }
+  if (ArrayBuffer.isView(raw) && (raw as ArrayBufferView).BYTES_PER_ELEMENT === 1) {
+    const v = raw as ArrayBufferView
+    return new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength))
+  }
   if (Array.isArray(raw) && raw.every((n) => typeof n === 'number')) {
     return Uint8Array.from(raw.map((n) => n & 0xff))
   }
@@ -238,6 +256,29 @@ function bytesFromUnknown(raw: unknown): Uint8Array | null {
   return null
 }
 
+/** On-chain Lab-Payloads (kein Raster) — Anzeige/Lab-Viewer, nicht Chat-EXE. */
+export const EVIDENCE_LAB_PAYLOAD_MIMES = [
+  'text/html',
+  'image/svg+xml',
+  'text/plain',
+  'text/markdown',
+  'application/json',
+  'text/vnd.abc',
+] as const
+
+export type EvidenceLabPayloadMime = (typeof EVIDENCE_LAB_PAYLOAD_MIMES)[number]
+
+export function isEvidenceLabPayloadMime(mime: string | null | undefined): boolean {
+  const m = (mime || '').trim().toLowerCase()
+  return (EVIDENCE_LAB_PAYLOAD_MIMES as readonly string[]).includes(m)
+}
+
+/** Raster inkl. GIF — Messenger kann als &lt;img&gt; zeigen. */
+export function isEvidenceRasterImageMime(mime: string | null | undefined): boolean {
+  const m = (mime || '').trim().toLowerCase()
+  return m === 'image/jpeg' || m === 'image/png' || m === 'image/webp' || m === 'image/gif'
+}
+
 function sniffMime(bytes: Uint8Array): string | null {
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg'
   if (
@@ -248,6 +289,9 @@ function sniffMime(bytes: Uint8Array): string | null {
     bytes[3] === 0x47
   ) {
     return 'image/png'
+  }
+  if (bytes.length >= 6 && bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) {
+    return 'image/gif'
   }
   if (
     bytes.length >= 12 &&
@@ -261,6 +305,19 @@ function sniffMime(bytes: Uint8Array): string | null {
     bytes[11] === 0x50
   ) {
     return 'image/webp'
+  }
+  // Textuelle Lab-Payloads (UTF-8)
+  try {
+    const head = new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, Math.min(bytes.length, 256)))
+    const t = head.trimStart().toLowerCase()
+    if (t.startsWith('<!doctype html') || t.startsWith('<html')) return 'text/html'
+    if (t.startsWith('<svg') || t.includes('<svg ')) return 'image/svg+xml'
+    if (t.startsWith('x:') && head.includes('K:')) return 'text/vnd.abc'
+    if (t.startsWith('{') && (head.includes('@context') || head.includes('credentialSubject'))) {
+      return 'application/json'
+    }
+  } catch {
+    /* ignore */
   }
   return null
 }
@@ -304,7 +361,11 @@ export function parseEvidenceImageFields(fields: EvidenceImageFields): EvidenceI
   }
   const sniffed = sniffMime(bytes)
   const mime = (fields.mime || '').trim() || sniffed || ''
-  if (!mime.startsWith('image/')) {
+  const mimeOk =
+    isEvidenceRasterImageMime(mime) ||
+    isEvidenceLabPayloadMime(mime) ||
+    (sniffed != null && (isEvidenceRasterImageMime(sniffed) || isEvidenceLabPayloadMime(sniffed)))
+  if (!mimeOk) {
     if (encryptedFlag && !sniffed) {
       return {
         ok: false,
@@ -317,10 +378,10 @@ export function parseEvidenceImageFields(fields: EvidenceImageFields): EvidenceI
       ok: false,
       error: sniffed
         ? `Unbekanntes MIME (${mime || 'leer'}).`
-        : 'Kein erkanntes Bildformat (JPEG/PNG/WebP) und kein content_type/mime.',
+        : 'Kein erkanntes Format (JPEG/PNG/WebP/GIF oder Lab: HTML/SVG/Text/JSON/ABC) und kein content_type/mime.',
     }
   }
-  return { ok: true, bytes, mime, encryptedFlag, needsPassphrase: false }
+  return { ok: true, bytes, mime: mime || sniffed!, encryptedFlag, needsPassphrase: false }
 }
 
 export function evidenceImageBytesToObjectUrl(bytes: Uint8Array, mime: string): string {
@@ -728,29 +789,43 @@ export async function fetchEvidenceImagesByOwner(
   }
 
   try {
-    // Cursor nur bei einem Typ sinnvoll; Multi-Typ = erste Seite je Typ parallel.
-    const cursor = types.length === 1 ? (opts?.cursor ?? null) : null
+    /**
+     * Multi-Typ: ImageNFT mit höherem Limit (Hauptgalerie); URL-Typen parallel.
+     * Früher limit=10 + hasNextPage=false bei Multi-Typ → NFTs ab Seite 2 unsichtbar.
+     */
+    const imageTypes = new Set(knownImageNftStructTypes().map((t) => t.toLowerCase()))
+    const imageLimit = Math.min(50, Math.max(limit, 50))
     const pages = await Promise.all(
-      types.map((StructType) =>
-        client.getOwnedObjects({
+      types.map((StructType) => {
+        const isImage = imageTypes.has(StructType.toLowerCase())
+        const useCursor = types.length === 1 || isImage
+        return client.getOwnedObjects({
           owner,
-          cursor,
-          limit,
+          cursor: useCursor ? (opts?.cursor ?? null) : null,
+          limit: isImage ? imageLimit : limit,
           filter: { StructType },
           options: { showType: true, showContent: true },
         })
-      )
+      })
     )
     let hasNextPage = false
-    for (const page of pages) {
-      if (ingestPage(page)) hasNextPage = true
+    let nextCursor: string | null = null
+    for (let i = 0; i < pages.length; i++) {
+      const page = pages[i]!
+      const StructType = types[i]!
+      if (ingestPage(page)) {
+        if (imageTypes.has(StructType.toLowerCase()) || types.length === 1) {
+          hasNextPage = true
+          nextCursor = page.nextCursor ?? nextCursor
+        }
+      }
     }
     return {
       ok: true,
       owner,
       items: [...byId.values()],
-      nextCursor: types.length === 1 ? (pages[0]?.nextCursor ?? null) : null,
-      hasNextPage: types.length === 1 ? hasNextPage : false,
+      nextCursor,
+      hasNextPage,
     }
   } catch (e) {
     return {

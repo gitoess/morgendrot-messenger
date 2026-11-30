@@ -18,8 +18,8 @@ import {
 const KNOWN_PKG = KNOWN_IMAGE_NFT_PACKAGE_IDS[0]
 
 describe('evidence-onchain-image', () => {
-  it('Limit ~100 KB', () => {
-    expect(EVIDENCE_IMAGE_MAX_RAW_BYTES).toBe(100_000)
+  it('Limit Pure-Arg ~16 KB', () => {
+    expect(EVIDENCE_IMAGE_MAX_RAW_BYTES).toBe(16_000)
   })
 
   it('erkennt bekannte Package-ID', () => {
@@ -74,6 +74,20 @@ describe('evidence-onchain-image', () => {
     big[2] = 0xff
     const r = parseEvidenceImageFields({ imageData: big })
     expect(r.ok).toBe(false)
+  })
+
+  it('akzeptiert Lab-HTML mit content_type', () => {
+    const html = new TextEncoder().encode('<!DOCTYPE html><html><body>ok</body></html>')
+    const r = parseEvidenceImageFields({ imageData: html, mime: 'text/html' })
+    if (!r.ok) expect.fail(r.error)
+    expect(r.mime).toBe('text/html')
+  })
+
+  it('snifft SVG ohne mime', () => {
+    const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+    const r = parseEvidenceImageFields({ imageData: svg })
+    if (!r.ok) expect.fail(r.error)
+    expect(r.mime).toBe('image/svg+xml')
   })
 
   it('fetch: Package-ID → klarer Fehler', async () => {

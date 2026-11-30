@@ -51,16 +51,22 @@ export function ChatViewSelfProfileDialog(p: ChatViewSelfProfileDialogProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-md gap-4 overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Ich</DialogTitle>
+          <DialogTitle>{(walletProps.displayName || '').trim() || 'Ich'}</DialogTitle>
           <DialogDescription>
-            Deine ID und Peering. Visitenkarte zugeklappt; Mailbox-IDs weiter unten.
+            Deine ID und Peering. Anzeigename kommt aus dem Telefonbuch (Eintrag zu deiner Adresse).
+            Visitenkarte zugeklappt; Mailbox-IDs weiter unten.
           </DialogDescription>
         </DialogHeader>
         {valid ? (
           <ChatViewMyWalletIdInline {...walletProps} variant="panel" peeringCollapsed />
         ) : null}
 
-        {valid ? <ContactAvatarEditor address={myAddr} label="Ich" /> : null}
+        {valid ? (
+          <ContactAvatarEditor
+            address={myAddr}
+            label={(walletProps.displayName || '').trim() || 'Ich'}
+          />
+        ) : null}
 
         {valid ? (
           <ChatViewVisitenkarteShare

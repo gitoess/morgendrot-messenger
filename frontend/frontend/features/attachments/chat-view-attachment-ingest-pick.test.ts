@@ -45,6 +45,23 @@ describe('ingestCompactAttachmentPick', () => {
     }
   })
 
+  it('.html als Textwire (kein Bild-Encode)', async () => {
+    const f = new File(['<!DOCTYPE html><html></html>'], 'x.html', { type: 'text/html' })
+    const r = await ingestCompactAttachmentPick(f, baseCtx)
+    expect(r.ok).toBe(true)
+    if (r.ok) {
+      expect(r.attachedTxtFile?.name).toBe('x.html')
+      expect(r.attachedBlobBase64).toBeNull()
+      expect(encodeIotaCompactAutarkMock).not.toHaveBeenCalled()
+    }
+  })
+
+  it('PDF weiter abgelehnt', async () => {
+    const f = new File(['%PDF'], 'a.pdf', { type: 'application/pdf' })
+    const r = await ingestCompactAttachmentPick(f, baseCtx)
+    expect(r.ok).toBe(false)
+  })
+
   it('Bild + internet: ruft lokale IOTA-Kodierung auf', async () => {
     encodeIotaCompactAutarkMock.mockResolvedValue({
       ok: true,

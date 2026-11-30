@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="de"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Melody-Modem v3</title>
+<style>
+:root{--b:#0f172a;--c:#1e293b;--p:#0b1120;--a:#10b981;--y:#38bdf8;--t:#f1f5f9;--m:#94a3b8;--w:#fbbf24}
+*{box-sizing:border-box;font-family:system-ui,sans-serif}body{margin:0;background:var(--b);color:var(--t);padding:12px;display:flex;justify-content:center}
+.app{width:100%;max-width:720px;background:var(--c);border:1px solid #334155;border-radius:12px;padding:14px}
+h1{margin:0 0 4px;font-size:16px;color:var(--y)}.sub{font-size:11px;color:var(--m);margin:0 0 10px;line-height:1.35}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px;align-items:center}
+input,select,button{font-size:12px;border-radius:8px;border:1px solid #475569;padding:8px 10px}
+input,select{flex:1;min-width:110px;background:var(--p);color:var(--t)}
+button{background:#334155;color:var(--t);font-weight:600;cursor:pointer}
+.p{background:var(--a);color:#052e16;border-color:var(--a)}.c{background:var(--y);color:#082f49;border-color:var(--y)}
+.pads{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}
+.pad{background:var(--p);border:2px solid #334155;border-radius:8px;padding:8px 4px;text-align:center;cursor:pointer;font-size:11px}
+.pad.on{border-color:var(--a);background:#064e3b}.k{color:var(--m);font-size:9px}
+.box{background:var(--p);border:1px solid #334155;border-radius:8px;padding:10px;margin-top:10px}
+.box h2{margin:0 0 6px;font-size:12px;color:var(--a)}
+.out{font:12px ui-monospace,monospace;background:#020617;padding:8px;border-radius:6px;min-height:36px;color:var(--y);word-break:break-all}
+.n,.s{font-size:11px;margin-top:5px}.n{color:var(--m);font-family:ui-monospace,monospace;max-height:40px;overflow:auto}.s{color:var(--w)}
+.hint{font-size:10px;color:var(--m);line-height:1.35;margin-top:6px}.badge{font-size:10px;border:1px solid #334155;border-radius:99px;padding:2px 7px;color:var(--m)}
+</style></head><body>
+<div class="app">
+<h1>Melody-Modem v3</h1>
+<p class="sub">Text→16-FSK-Melodie. Opus/Ogg für Chat (~10,7 KB-Cap). <b>Integritäts-Check (CRC)</b> = 8-Bit-XOR, keine Verschlüsselung. Mic nur bei vertrauenswürdigen Lab-NFTs. Mint-Limit: Pure-Arg ≤16 KB.</p>
+<div class="row">
+<input id="t" list="w" value="IOTA OK" placeholder="Text"><datalist id="w"></datalist>
+<select id="sc"><option value="0">C-Dur Pent</option><option value="1">A-Moll</option><option value="2">Hirajoshi</option></select>
+<select id="ins"><option value="triangle">E-Piano</option><option value="sine">Harfe</option><option value="sawtooth">Flöte</option><option value="square">Chip</option></select>
+</div>
+<div class="row">
+<select id="pd"><option value="0">Pad1</option><option value="1">Pad2</option><option value="2">Pad3</option><option value="3">Pad4</option></select>
+<button type="button" onclick="ap()">Pad</button>
+<select id="rt" onchange="ur()"><option value="f">Schnell</option><option value="s">Sicher</option></select>
+<span class="badge" id="sp"></span>
+</div>
+<div class="row">
+<button type="button" class="p" onclick="play(V('t'))">▶</button>
+<button type="button" class="c" onclick="exOpus(V('t'))">⬇ Opus/Ogg</button>
+<button type="button" onclick="exWav(V('t'))">⬇ WAV</button>
+<button type="button" onclick="cp()">Freqs</button>
+</div>
+<div class="pads" id="pg"></div>
+<div class="box">
+<h2>Empfänger</h2>
+<div class="row">
+<button type="button" class="p" onclick="decCur()">Intern</button>
+<button type="button" onclick="E('af').click()">📂 wav/ogg/webm</button>
+<button type="button" id="mb" onclick="mic()">Mikrofon</button>
+<input type="file" id="af" accept=".wav,.ogg,.opus,.webm,audio/*" hidden onchange="decFile(this.files[0])">
+</div>
+<div class="out" id="do">Bereit</div>
+<div class="n" id="ns">—</div>
+<div class="s" id="st"></div>
+<p class="hint">CRC prüft Bitfehler, nicht Vertraulichkeit. Chat: Opus-Export anhängen. WAV oft &gt;Cap. Live-Mic: Browser-Prompt; fremde HTML-NFTs meiden.</p>
+</div>
+</div>
+<script>
+const W=["Hallo","IOTA","Treffen","OK","Hilfe","Start","Stopp","Sicher","Test","Danke","Code"];
+W.forEach(x=>{const o=document.createElement("option");o.value=x;E("w").appendChild(o)});
+const SC=[
+{n:"C-Dur",f:[523.25,587.33,659.25,783.99,880,1046.5,1174.66,1318.51,1567.98,1760,2093,2349.32,2637.02,3135.96,3520,4186.01]},
+{n:"A-Moll",f:[440,493.88,523.25,587.33,659.25,698.46,783.99,880,987.77,1046.5,1174.66,1318.51,1396.91,1567.98,1760,1975.53]},
+{n:"Hirajoshi",f:[493.88,523.25,622.25,739.99,830.61,987.77,1046.5,1244.51,1479.98,1661.22,1975.53,2093,2489.02,2959.96,3322.44,3951.07]}
+];
+const HDR=[698.46,830.61,987.77],SF=880,TF=783.99;
+let TD=.072,AC=null,PW=["HALLO","IOTA","OK","TREFFEN"],MS=null,MT=null;
+function E(i){return document.getElementById(i)}
+function V(i){return E(i).value}
+function S(m){E("st").textContent=m}
+function ur(){TD=V("rt")==="s"?.12:.072;E("sp").textContent=(1/TD).toFixed(1)+"/s"}
+function ctx(){if(!AC)AC=new(window.AudioContext||window.webkitAudioContext);if(AC.state==="suspended")AC.resume();return AC}
+function crc(b){let c=0;for(const x of b)c^=x;return c&255}
+function sid(){return Math.min(2,Math.max(0,+V("sc")||0))}
+function enc(text,fs){
+  const id=fs!=null?fs:sid(),F=SC[id].f,bytes=[...new TextEncoder().encode(text||"")],c=crc(bytes),seq=[SF,HDR[id]];
+  for(const b of bytes){seq.push(F[(b>>4)&15],F[b&15])}
+  seq.push(F[(c>>4)&15],F[c&15],TF);return{seq,id,c,bytes}
+}
+function near(f,L,tol){let bi=-1,d=1e9;for(let i=0;i<L.length;i++){const x=Math.abs(f-L[i]);if(x<d){d=x;bi=i}}return d<=tol?bi:-1}
+function dec(det){
+  let on=0,id=-1,ph="s",nib=[];
+  for(const f of det){
+    if(Math.abs(f-SF)<40){on=1;id=-1;ph="s";nib.length=0;continue}
+    if(!on)continue;if(Math.abs(f-TF)<40)break;
+    if(ph==="s"){const i=near(f,HDR,40);if(i>=0){id=i;ph="d"}continue}
+    if(id<0)continue;const n=near(f,SC[id].f,48);if(n>=0)nib.push(n)
+  }
+  if(nib.length<4)return{ok:0,t:"",m:"Zu wenig Daten",id};
+  const cN=nib.slice(-2),dN=nib.slice(0,-2),bytes=[];
+  for(let i=0;i+1<dN.length;i+=2)bytes.push((dN[i]<<4)|dN[i+1]);
+  const got=((cN[0]<<4)|cN[1])&255,ex=crc(bytes);
+  let t="";try{t=new TextDecoder().decode(Uint8Array.from(bytes))}catch{t="[err]"}
+  const ok=got===ex;
+  return{ok,t,id,m:ok?"✓ Integritäts-Check (CRC) OK · "+(id>=0?SC[id].n:"?"):"⚠ CRC fehlgeschlagen (exp "+ex+", got "+got+")"}
+}
+function sch(c,seq,dest,t0){
+  const ty=V("ins")||"triangle";
+  seq.forEach((f,i)=>{
+    const o=c.createOscillator(),g=c.createGain(),t=t0+i*TD;
+    o.type=ty;o.frequency.setValueAtTime(f,t);
+    g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.22,t+.006);
+    g.gain.setValueAtTime(.22,t+TD-.012);g.gain.linearRampToValueAtTime(.001,t+TD);
+    o.connect(g);g.connect(dest);o.start(t);o.stop(t+TD)
+  });
+  return seq.length*TD
+}
+function play(text){if(!text)return;const{seq,id,c}=enc(text);E("ns").textContent=SC[id].n+" CRC=0x"+c.toString(16)+" "+seq.length+"T";const c0=ctx();S("play "+sch(c0,seq,c0.destination,c0.currentTime+.03).toFixed(2)+"s")}
+function decCur(){const r=dec(enc(V("t")).seq);E("do").textContent=r.t||"(leer)";S(r.m)}
+function cp(){navigator.clipboard?.writeText(enc(V("t")).seq.map(f=>Math.round(f)).join(","));S("kopiert")}
+function gz(s,sr,f){const k=Math.round(s.length*f/sr),w=2*Math.PI*k/s.length,co=2*Math.cos(w);let q0=0,q1=0,q2=0;for(let i=0;i<s.length;i++){q0=co*q1-q2+s[i];q2=q1;q1=q0}return q1*q1+q2*q2-q1*q2*co}
+function detPCM(data,sr){
+  const step=Math.max(8,Math.floor(sr*TD)),tg=[SF,TF,...HDR,...SC[0].f,...SC[1].f,...SC[2].f],u=[...new Set(tg.map(x=>Math.round(x*100)/100))],o=[];
+  for(let p=0;p+step<=data.length;p+=step){
+    const sl=data.subarray(p+Math.floor(step*.12),p+Math.floor(step*.88));let bf=0,bm=0;
+    for(const f of u){const m=gz(sl,sr,f);if(m>bm){bm=m;bf=f}}
+    if(bm>.4)o.push(bf)
+  }
+  return o
+}
+async function decFile(file){
+  if(!file)return;S("decode "+file.name);
+  try{const c=ctx(),ab=await c.decodeAudioData((await file.arrayBuffer()).slice(0)),d=detPCM(ab.getChannelData(0),ab.sampleRate),r=dec(d);
+    E("do").textContent=r.t||"(kein Signal)";E("ns").textContent=d.length+" Töne";S(r.m||"ok")
+  }catch(e){S("decodeAudioData: "+e.message)}
+}
+function mime(){for(const m of["audio/webm;codecs=opus","audio/ogg;codecs=opus","audio/webm","audio/ogg"])if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m))return m;return""}
+async function exOpus(text){
+  if(!text)return;const m=mime();if(!m){S("kein MediaRecorder Opus — WAV");return}
+  const{seq,id,c}=enc(text),c0=ctx(),dest=c0.createMediaStreamDestination();
+  let rec;try{rec=new MediaRecorder(dest.stream,{mimeType:m,audioBitsPerSecond:16000})}catch{rec=new MediaRecorder(dest.stream,{mimeType:m})}
+  const ch=[];const done=new Promise((res,rej)=>{rec.ondataavailable=e=>{if(e.data?.size)ch.push(e.data)};rec.onerror=()=>rej(Error("rec"));rec.onstop=()=>res()});
+  rec.start(40);const dur=sch(c0,seq,dest,c0.currentTime+.05);await new Promise(r=>setTimeout(r,Math.ceil((dur+.25)*1000)));if(rec.state!=="inactive")rec.stop();await done;
+  const blob=new Blob(ch,{type:m}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="melody_v3."+(m.includes("ogg")?"ogg":"webm");a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2e3);
+  const kb=(blob.size/1024).toFixed(1);S("Opus "+kb+"KB · "+SC[id].n+" · CRC=0x"+c.toString(16)+(blob.size>10752?" ⚠ >10.7KB Cap":" · Chat-OK"))
+}
+function exWav(text){
+  if(!text)return;const{seq,id,c}=enc(text),sr=16e3,sp=Math.floor(sr*TD),n=seq.length*sp,buf=new ArrayBuffer(44+n*2),v=new DataView(buf);
+  const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  ws(0,"RIFF");v.setUint32(4,36+n*2,1);ws(8,"WAVE");ws(12,"fmt ");v.setUint32(16,16,1);v.setUint16(20,1,1);v.setUint16(22,1,1);
+  v.setUint32(24,sr,1);v.setUint32(28,sr*2,1);v.setUint16(32,2,1);v.setUint16(34,16,1);ws(36,"data");v.setUint32(40,n*2,1);
+  let o=44;for(const f of seq)for(let i=0;i<sp;i++){const e=Math.min(1,i/80)*Math.min(1,(sp-i)/80);v.setInt16(o,Math.sin(2*Math.PI*f*(i/sr))*.55*e*32767,1);o+=2}
+  const blob=new Blob([buf],{type:"audio/wav"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="melody_v3.wav";a.click();
+  S("WAV "+(blob.size/1024).toFixed(1)+"KB (meist >Chat) · "+SC[id].n+" · CRC=0x"+c.toString(16))
+}
+async function mic(){
+  const b=E("mb");
+  if(MS){MS.getTracks().forEach(t=>t.stop());MS=null;clearInterval(MT);b.textContent="Mikrofon";S("Mic aus");return}
+  try{
+    const c=ctx();MS=await navigator.mediaDevices.getUserMedia({audio:1});
+    const src=c.createMediaStreamSource(MS),an=c.createAnalyser();an.fftSize=2048;src.connect(an);
+    const buf=new Float32Array(an.fftSize),tg=[SF,TF,...HDR,...SC.flatMap(x=>x.f)];let live=[];
+    b.textContent="Stop";S("Mic an — nur vertrauenswürdige Lab-NFTs. CRC≠E2EE.");
+    MT=setInterval(()=>{
+      an.getFloatTimeDomainData(buf);let bf=0,bm=0;for(const f of tg){const m=gz(buf,c.sampleRate,f);if(m>bm){bm=m;bf=f}}
+      if(bm>1&&live[live.length-1]!==bf){live.push(bf);if(live.length>400)live=live.slice(-300);const r=dec(live);if(r.t)E("do").textContent=r.t;if(r.m)S(r.m)}
+    },50)
+  }catch(e){S("Mic: "+e.message)}
+}
+function rp(){const g=E("pg");g.innerHTML="";PW.forEach((w,i)=>{const d=document.createElement("div");d.className="pad";d.innerHTML="<div class=k>P"+(i+1)+"</div>"+w.replace(/[&<>]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[m]));d.onclick=()=>tp(i);g.appendChild(d)})}
+function ap(){const i=+V("pd"),v=V("t").trim();if(!v)return;PW[i]=v;rp()}
+function tp(i){E("pg").children[i]?.classList.add("on");setTimeout(()=>E("pg").children[i]?.classList.remove("on"),180);E("t").value=PW[i];play(PW[i])}
+document.addEventListener("keydown",e=>{if(document.activeElement.tagName==="INPUT")return;if("1234".includes(e.key))tp(+e.key-1)});
+ur();rp();
+</script></body></html>

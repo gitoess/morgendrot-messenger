@@ -1,5 +1,6 @@
 /**
  * Nach ImageNFT-Mint: Object-ID aus TX-Events (NFTMinted) lesen.
+ * Direkt nach signAndExecute kann getTransactionBlock noch leer sein → Retry.
  */
 
 import { createDirectIotaClient } from '@morgendrot/core/iota'
@@ -37,8 +38,34 @@ export async function resolveImageNftObjectIdFromDigest(digest: string): Promise
       const id = String(ch.objectId || '')
       if (HEX64.test(id)) return id.toLowerCase()
     }
+
+    /** Fallback: erstes created-Objekt mit „ImageNFT“ im Typ (Package-Pfad kann variieren). */
+    for (const ch of tx.objectChanges || []) {
+      if (String(ch.type || '').toLowerCase() !== 'created') continue
+      const ot = String(ch.objectType || '')
+      if (!/ImageNFT/i.test(ot)) continue
+      const id = String(ch.objectId || '')
+      if (HEX64.test(id)) return id.toLowerCase()
+    }
   } catch {
     return null
+  }
+  return null
+}
+
+/** Indexer/RPC-Nachlauf: mehrmals versuchen (typisch 1. Versuch leer → Galerie/Activity „nichts“). */
+export async function resolveImageNftObjectIdFromDigestWithRetry(
+  digest: string,
+  opts?: { attempts?: number; delayMs?: number }
+): Promise<string | null> {
+  const attempts = Math.max(1, opts?.attempts ?? 5)
+  const delayMs = Math.max(50, opts?.delayMs ?? 400)
+  for (let i = 0; i < attempts; i++) {
+    const id = await resolveImageNftObjectIdFromDigest(digest)
+    if (id) return id
+    if (i + 1 < attempts) {
+      await new Promise((r) => setTimeout(r, delayMs * (i + 1)))
+    }
   }
   return null
 }

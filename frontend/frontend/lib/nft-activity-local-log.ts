@@ -145,10 +145,15 @@ export function noteNftNowOwned(objectId: string): void {
  * Nach Galerie-Laden: neue Object-IDs als „empfangen“ loggen (ohne Digest).
  * Erster Snapshot erzeugt keine received-Einträge (Baseline).
  * Stellt geparkte Purse/Treasury-Bindungen wieder her, wenn NFT zurück ist.
+ *
+ * Default **merge**: Galerie-Seiten sind oft unvollständig (Limit/Indexer) —
+ * fehlende IDs dürfen den Snapshot nicht löschen (sonst „verschwindet“ z. B. flappy).
+ * Entfernen nur über `noteNftNoLongerOwned` (Senden/Burn) oder `pruneMissing: true`.
  */
 export function syncNftOwnedSnapshotAndDetectReceived(
   currentObjectIds: readonly string[],
-  labelsById?: Record<string, string>
+  labelsById?: Record<string, string>,
+  opts?: { pruneMissing?: boolean }
 ): NftActivityEntry[] {
   const current = [
     ...new Set(
@@ -171,9 +176,10 @@ export function syncNftOwnedSnapshotAndDetectReceived(
       if (e) added.push(e)
     }
   }
-  writeNftOwnedSnapshot(current)
+  const next = opts?.pruneMissing ? current : [...new Set([...prev, ...current])]
+  writeNftOwnedSnapshot(next)
   void import('@/frontend/lib/nft-vault-local-clear').then((m) => {
-    m.restoreParkedVaultsForOwnedNfts(current)
+    m.restoreParkedVaultsForOwnedNfts(next)
   })
   return added
 }

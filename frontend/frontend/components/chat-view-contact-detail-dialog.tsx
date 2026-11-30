@@ -391,7 +391,7 @@ export function ChatViewContactDetailDialog(p: ChatViewContactDetailDialogProps)
     <Dialog open={p.open} onOpenChange={p.onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{isSelf ? 'Ich' : displayName}</DialogTitle>
+          <DialogTitle>{displayName || (isSelf ? 'Ich' : 'Kontakt')}</DialogTitle>
           <DialogDescription>
             {isSelf
               ? 'Deine ID, Peering und was Partner von dir brauchen.'

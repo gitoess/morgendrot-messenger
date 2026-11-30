@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IOTA Rebased · Lab NFT Viewer (Gated)</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --panel: #131a29;
+    --border: #24314a;
+    --accent: #00e599;
+    --accent2: #3b82f6;
+    --warn: #f59e0b;
+    --err: #ef4444;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .brand {
+    font-weight: 700;
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--accent);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    flex: 1;
+    max-width: 980px;
+  }
+  select, input[type="text"], input[type="password"], textarea {
+    background: #080b12;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 13px;
+    outline: none;
+  }
+  select:focus, input:focus, textarea:focus { border-color: var(--accent); }
+  input.id-input { flex: 1; min-width: 210px; font-family: monospace; }
+  button {
+    background: var(--accent);
+    color: #04130d;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    transition: opacity .15s;
+    white-space: nowrap;
+  }
+  button:hover { opacity: 0.9; }
+  button.sec {
+    background: #1e293b;
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  button.wallet-btn { background: var(--accent2); color: #fff; }
+  button.wallet-btn.connected {
+    background: #065f46;
+    color: #6ee7b7;
+    border: 1px solid #10b981;
+  }
+  .gate-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .bar {
+    background: #0f1522;
+    border-bottom: 1px solid var(--border);
+    padding: 8px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+  .demos { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .demos span { color: var(--muted); margin-right: 4px; }
+  .demos button { padding: 4px 9px; font-size: 11px; border-radius: 6px; }
+  .status { color: var(--muted); font-family: monospace; }
+  .warn-banner {
+    background: rgba(245, 158, 11, 0.12);
+    border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+    color: #fcd34d;
+    font-size: 12px;
+    padding: 8px 16px;
+    line-height: 1.45;
+  }
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+    gap: 14px;
+  }
+  .stage {
+    flex: 1;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    min-height: 460px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+  .stage-header {
+    padding: 10px 14px;
+    background: rgba(0,0,0,0.25);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+  }
+  .badge {
+    background: rgba(0, 229, 153, 0.15);
+    color: var(--accent);
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-family: monospace;
+  }
+  .badge.warn {
+    background: rgba(245, 158, 11, 0.15);
+    color: var(--warn);
+  }
+  .badge.err {
+    background: rgba(239, 68, 68, 0.15);
+    color: var(--err);
+  }
+  iframe.sandbox-frame {
+    width: 100%;
+    flex: 1;
+    min-height: 440px;
+    border: none;
+    background: #fff;
+  }
+  .center-box {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+    text-align: center;
+    gap: 14px;
+  }
+  .card {
+    background: #0b0f17;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    max-width: 580px;
+    width: 100%;
+    text-align: left;
+  }
+  .card h3 { margin: 0 0 10px 0; color: var(--accent); }
+  .kv {
+    display: grid;
+    grid-template-columns: 140px 1fr;
+    gap: 6px 10px;
+    font-size: 13px;
+    margin-top: 10px;
+  }
+  .kv div:nth-child(odd) { color: var(--muted); }
+  .kv div:nth-child(even) { font-family: monospace; word-break: break-all; }
+  .vault-drawer {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    display: none;
+  }
+  .vault-drawer.open { display: block; }
+  .vault-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 10px;
+  }
+  @media (max-width: 760px) {
+    .vault-grid { grid-template-columns: 1fr; }
+  }
+  textarea {
+    width: 100%;
+    height: 110px;
+    font-family: monospace;
+    font-size: 12px;
+    resize: vertical;
+  }
+  .svg-bg {
+    background-image: linear-gradient(45deg, #161e2e 25%, transparent 25%),
+      linear-gradient(-45deg, #161e2e 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #161e2e 75%),
+      linear-gradient(-45deg, transparent 75%, #161e2e 75%);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+  }
+  .piano-vis {
+    display: flex;
+    gap: 3px;
+    height: 60px;
+    margin: 12px 0;
+  }
+  .pkey {
+    flex: 1;
+    background: #1e293b;
+    border-radius: 4px;
+    transition: background .1s;
+  }
+  .pkey.active { background: var(--accent); }
+  .preview-img {
+    max-width: min(90%, 520px);
+    max-height: 420px;
+    border-radius: 8px;
+    image-rendering: auto;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">◈ Lab NFT Viewer (Gated)</div>
+  <div class="controls">
+    <select id="netSelect" title="IOTA Netzwerk">
+      <option value="https://api.testnet.iota.cafe">Testnet</option>
+      <option value="https://api.mainnet.iota.cafe">Mainnet</option>
+    </select>
+    <input type="text" id="objInput" class="id-input" placeholder="Object-ID (0x...) oder Tx-Digest…">
+    <button type="button" onclick="loadFromChain()">Laden</button>
+    <label class="gate-toggle" title="Nur Entschlüsselung, wenn Claim-Adresse = AddressOwner">
+      <input type="checkbox" id="gatedMode" checked>
+      Gated
+    </label>
+    <button type="button" class="sec" onclick="toggleVault()">Tresor</button>
+    <button type="button" id="walletBtn" class="wallet-btn" onclick="connectWallet()">Adresse claimen</button>
+  </div>
+</header>
+
+<div class="warn-banner">
+  <strong>Lab / nicht Messenger-Kern.</strong>
+  HTML/SVG nur in <code>iframe sandbox="allow-scripts"</code> (ohne <code>allow-same-origin</code>).
+  HTML-iframes: <code>allow="microphone"</code> für Lab-Apps (z. B. Melody-Modem Live) — Browser fragt trotzdem um Erlaubnis; Missbrauch möglich, nur vertrauenswürdige HTML-NFTs öffnen.
+  Adress-Claim ≠ kryptografischer Besitznachweis.
+  Crypto hier: <code>ENC:v1</code> — Morgendrot ImageNFT nutzt <code>MORGIMGE1</code> (nicht mischbar).
+  Kein EXE/Wasm/ROM im Messenger-Default — Binär-Download nur mit Warnung.
+</div>
+
+<div class="bar">
+  <div class="demos">
+    <span>Demos:</span>
+    <button type="button" class="sec" onclick="runDemo('html')">HTML</button>
+    <button type="button" class="sec" onclick="runDemo('svg')">SVG</button>
+    <button type="button" class="sec" onclick="runDemo('img')">PNG</button>
+    <button type="button" class="sec" onclick="runDemo('music')">ABC</button>
+    <button type="button" class="sec" onclick="runDemo('w3c')">VC (Anzeige)</button>
+    <button type="button" class="sec" onclick="runDemo('enc')">ENC:v1</button>
+    <button type="button" class="sec" onclick="runDemo('bin')">Binär (Warnung)</button>
+  </div>
+  <div class="status" id="statusText">Bereit.</div>
+</div>
+
+<main>
+  <section id="vaultDrawer" class="vault-drawer">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <strong>AES-256-GCM Lab-Packer (<code>ENC:v1</code>)</strong>
+      <span style="font-size:12px;color:var(--muted);">Nicht kompatibel mit Morgendrot <code>MORGIMGE1</code>.</span>
+    </div>
+    <div class="vault-grid">
+      <div>
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Klartext</label>
+        <textarea id="plainInput" placeholder="HTML, SVG, Text…"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <input type="password" id="encPass" placeholder="Passwort…" style="flex:1;">
+          <button type="button" onclick="encryptPayload()">Verschlüsseln</button>
+        </div>
+      </div>
+      <div>
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">ENC:v1 Einzeiler</label>
+        <textarea id="cipherOutput" readonly placeholder="ENC:v1:…"></textarea>
+        <div style="display:flex;gap:8px;margin-top:8px;justify-content:space-between;align-items:center;">
+          <span id="encSize" style="font-size:12px;color:var(--muted);">0 B</span>
+          <button type="button" class="sec" onclick="copyCipher()">Kopieren</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="stage" id="stage">
+    <div class="stage-header">
+      <span id="stageTitle">Kein Objekt geladen</span>
+      <span class="badge" id="stageBadge">IDLE</span>
+    </div>
+    <div class="center-box" id="stageBody">
+      <div style="max-width:480px;line-height:1.5;color:var(--muted);">
+        Object-ID laden oder Demo wählen. Unterstützt (ehrlich): HTML (Sandbox), SVG (Sandbox),
+        Rasterbilder (PNG/JPEG/GIF/WebP), ABC-Noten, JSON/VC-<em>Anzeige</em>, ENC:v1,
+        Binär nur als Hash+Download mit Warnung.
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+/**
+ * Lab viewer — security rules:
+ * - Never inject untrusted HTML/SVG into the parent DOM (XSS).
+ * - HTML/SVG → iframe sandbox="allow-scripts" (NO allow-same-origin).
+ * - Address claim is UX filter only, not wallet signature proof.
+ * - ENC:v1 is lab-only; messenger ImageNFT = MORGIMGE1.
+ */
+
+let connectedAddress = null;
+let currentOwner = null;
+let currentEncryptedText = null;
+let currentMetaName = "On-Chain NFT";
+let lastObjectUrl = null;
+
+function setStatus(msg, isErr = false) {
+  const el = document.getElementById("statusText");
+  el.textContent = msg;
+  el.style.color = isErr ? "var(--err)" : "var(--muted)";
+}
+
+function toggleVault() {
+  document.getElementById("vaultDrawer").classList.toggle("open");
+}
+
+function revokeLastUrl() {
+  if (lastObjectUrl) {
+    URL.revokeObjectURL(lastObjectUrl);
+    lastObjectUrl = null;
+  }
+}
+
+function clearStageBody() {
+  revokeLastUrl();
+  const stageBody = document.getElementById("stageBody");
+  stageBody.className = "center-box";
+  while (stageBody.firstChild) stageBody.removeChild(stageBody.firstChild);
+  return stageBody;
+}
+
+function el(tag, attrs, children) {
+  const node = document.createElement(tag);
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "className") node.className = v;
+      else if (k === "text") node.textContent = v;
+      else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+      else if (v !== undefined && v !== null) node.setAttribute(k, String(v));
+    }
+  }
+  if (children) {
+    for (const c of [].concat(children)) {
+      if (c == null) continue;
+      node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+    }
+  }
+  return node;
+}
+
+async function connectWallet() {
+  const btn = document.getElementById("walletBtn");
+  try {
+    const provider = window.iotaWallet || window.iota || window.nightly?.iota;
+    connectedAddress = null;
+    if (provider?.requestPermissions) {
+      await provider.requestPermissions();
+      const accounts = await provider.getAccounts();
+      if (accounts?.length) connectedAddress = accounts[0].address || accounts[0];
+    } else if (provider?.connect) {
+      const res = await provider.connect();
+      connectedAddress = res?.accounts?.[0]?.address || res?.address;
+    }
+
+    if (!connectedAddress) {
+      const manual = prompt(
+        "Keine Wallet-Extension.\nAdresse zum Claim eingeben (0x…).\n" +
+        "Hinweis: Das ist KEIN Signatur-Beweis — jeder kann jede Adresse tippen."
+      );
+      if (manual?.trim().startsWith("0x")) connectedAddress = manual.trim();
+    }
+
+    if (connectedAddress) {
+      btn.textContent = "Claim " + connectedAddress.slice(0, 6) + "…" + connectedAddress.slice(-4);
+      btn.classList.add("connected");
+      setStatus("Adresse geclaimt (kein Signatur-Beweis): " + connectedAddress);
+    }
+  } catch (e) {
+    setStatus("Wallet abgebrochen: " + e.message, true);
+  }
+}
+
+async function deriveKey(password, salt) {
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw", enc.encode(password), { name: "PBKDF2" }, false, ["deriveKey"]
+  );
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: 100000, hash: "SHA-256" },
+    keyMaterial,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+function bufToB64(buf) {
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function b64ToBuf(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+async function encryptPayload() {
+  const plain = document.getElementById("plainInput").value;
+  const pass = document.getElementById("encPass").value;
+  if (!plain || !pass) {
+    alert("Inhalt und Passwort nötig.");
+    return;
+  }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await deriveKey(pass, salt);
+  const cipher = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    new TextEncoder().encode(plain)
+  );
+  const packed = "ENC:v1:" + bufToB64(salt) + ":" + bufToB64(iv) + ":" + bufToB64(cipher);
+  document.getElementById("cipherOutput").value = packed;
+  document.getElementById("encSize").textContent = packed.length + " B";
+  setStatus("ENC:v1 gepackt (" + packed.length + " B).");
+}
+
+function copyCipher() {
+  const out = document.getElementById("cipherOutput");
+  if (!out.value) return;
+  navigator.clipboard.writeText(out.value);
+  setStatus("Kopiert.");
+}
+
+async function decryptPayload(encString, password) {
+  const parts = encString.trim().split(":");
+  if (parts.length !== 5 || parts[0] !== "ENC" || parts[1] !== "v1") {
+    throw new Error("Ungültiges ENC:v1-Format.");
+  }
+  const salt = b64ToBuf(parts[2]);
+  const iv = b64ToBuf(parts[3]);
+  const cipher = b64ToBuf(parts[4]);
+  const key = await deriveKey(password, salt);
+  const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, cipher);
+  return new TextDecoder().decode(plainBuf);
+}
+
+async function rpcCall(url, method, params) {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
+  });
+  const json = await res.json();
+  if (json.error) throw new Error(json.error.message || "RPC Fehler");
+  return json.result;
+}
+
+/** Normalize Move field values → string | Uint8Array */
+function coerceFieldValue(v) {
+  if (v == null) return null;
+  if (v instanceof Uint8Array) return v;
+  if (Array.isArray(v) && v.every((n) => typeof n === "number")) return new Uint8Array(v);
+  if (typeof v === "object" && Array.isArray(v.bytes)) return new Uint8Array(v.bytes);
+  if (typeof v === "string" && v.length > 0) {
+    const t = v.trim();
+    if (/^0x[0-9a-fA-F]+$/.test(t) && t.length >= 4 && t.length % 2 === 0) {
+      const hex = t.slice(2);
+      const out = new Uint8Array(hex.length / 2);
+      for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+      return out;
+    }
+    if (t.startsWith("data:") && t.includes(";base64,")) {
+      const b64 = t.split(";base64,")[1] || "";
+      try { return b64ToBuf(b64); } catch (_) { return t; }
+    }
+    return t;
+  }
+  return null;
+}
+
+function extractPayloadFromFields(fields) {
+  if (!fields || typeof fields !== "object") return null;
+
+  const keys = [
+    "html_code", "html", "svg", "abc", "vc", "gltf", "pdf", "md", "wav", "wasm", "rom",
+    "gif", "bin", "data", "content", "image_data", "app_code", "code", "payload"
+  ];
+
+  for (const k of keys) {
+    if (fields[k] !== undefined) {
+      const c = coerceFieldValue(fields[k]);
+      if (c != null && (typeof c !== "string" || c.length > 0)) return c;
+    }
+  }
+
+  const attrSources = [fields.attributes, fields.metadata, fields.properties, fields.fields];
+  for (const src of attrSources) {
+    if (!src) continue;
+    const contents = src?.fields?.contents || src?.contents || (Array.isArray(src) ? src : null);
+    if (Array.isArray(contents)) {
+      const map = {};
+      for (const item of contents) {
+        const k = item?.fields?.key || item?.key;
+        const v = item?.fields?.value || item?.value;
+        if (k != null && v !== undefined) map[String(k).toLowerCase()] = v;
+      }
+      for (const k of keys) {
+        if (map[k] != null) {
+          const c = coerceFieldValue(map[k]);
+          if (c != null) return c;
+        }
+      }
+      let combined = "";
+      for (let i = 1; i <= 6; i++) {
+        if (map["part" + i]) combined += String(map["part" + i]);
+      }
+      if (combined.length > 0) return combined;
+    } else if (typeof src === "object") {
+      for (const k of keys) {
+        if (src[k] != null) {
+          const c = coerceFieldValue(src[k]);
+          if (c != null) return c;
+        }
+      }
+      let combined = "";
+      for (let i = 1; i <= 6; i++) {
+        if (src["part" + i]) combined += String(src["part" + i]);
+      }
+      if (combined.length > 0) return combined;
+    }
+  }
+  return null;
+}
+
+async function loadFromChain() {
+  const rpcUrl = document.getElementById("netSelect").value;
+  let idOrDigest = document.getElementById("objInput").value.trim();
+  if (!idOrDigest) {
+    setStatus("Object-ID oder Tx-Digest nötig.", true);
+    return;
+  }
+
+  setStatus("RPC…");
+  try {
+    let objectId = idOrDigest;
+
+    if (!objectId.startsWith("0x")) {
+      const tx = await rpcCall(rpcUrl, "iota_getTransactionBlock", [
+        idOrDigest,
+        { showObjectChanges: true }
+      ]);
+      const created = (tx.objectChanges || []).find((c) => c.type === "created");
+      if (!created) throw new Error("Kein created-Objekt in dieser Tx.");
+      objectId = created.objectId;
+      setStatus("Objekt in Tx: " + objectId);
+    }
+
+    const objRes = await rpcCall(rpcUrl, "iota_getObject", [
+      objectId,
+      { showContent: true, showOwner: true, showDisplay: true }
+    ]);
+
+    const data = objRes.data;
+    if (!data) throw new Error("Objekt nicht gefunden (Netzwerk?).");
+
+    currentOwner = data.owner?.AddressOwner || null;
+    const fields = data.content?.fields || {};
+    currentMetaName = fields.name || data.display?.data?.name || objectId.slice(0, 12);
+
+    let payload = extractPayloadFromFields(fields);
+
+    if (!payload) {
+      const dyn = await rpcCall(rpcUrl, "suix_getDynamicFields", [objectId, null, null, 20]).catch(() => null)
+               || await rpcCall(rpcUrl, "iotax_getDynamicFields", [objectId, null, null, 20]).catch(() => null);
+      if (dyn && Array.isArray(dyn.data)) {
+        for (const df of dyn.data) {
+          const dfObj = await rpcCall(rpcUrl, "iota_getObject", [df.objectId, { showContent: true }]);
+          const f = dfObj?.data?.content?.fields;
+          const val = f?.value ?? extractPayloadFromFields(f || {});
+          const c = coerceFieldValue(val);
+          if (c != null && (typeof c !== "string" || c.length > 10)) {
+            payload = c;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!payload) {
+      renderRawObject(objectId, currentOwner, fields);
+      return;
+    }
+
+    await detectAndRender(payload, currentMetaName, currentOwner);
+  } catch (err) {
+    setStatus("Fehler: " + err.message, true);
+  }
+}
+
+function sniffImageMime(u8) {
+  if (!u8 || u8.length < 12) return null;
+  if (u8[0] === 0xff && u8[1] === 0xd8) return "image/jpeg";
+  if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47) return "image/png";
+  if (u8[0] === 0x47 && u8[1] === 0x49 && u8[2] === 0x46) return "image/gif";
+  if (
+    u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x46 &&
+    u8[8] === 0x57 && u8[9] === 0x45 && u8[10] === 0x42 && u8[11] === 0x50
+  ) return "image/webp";
+  return null;
+}
+
+function mountSandboxedHtml(stageBody, html) {
+  stageBody.className = "";
+  stageBody.style.cssText = "flex:1;display:flex;flex-direction:column;min-height:440px;padding:0;";
+  const iframe = document.createElement("iframe");
+  iframe.className = "sandbox-frame";
+  // allow-scripts only — NEVER allow-same-origin (opaque srcdoc; no parent DOM/storage access).
+  iframe.setAttribute("sandbox", "allow-scripts");
+  // Permissions-Policy: Lab-HTML (Melody-Modem Live) darf Mikrofon anfragen — User-Geste/Prompt bleibt.
+  iframe.setAttribute("allow", "microphone");
+  iframe.setAttribute("referrerpolicy", "no-referrer");
+  iframe.srcdoc = html;
+  stageBody.appendChild(iframe);
+}
+
+function mountSandboxedSvg(stageBody, svgText) {
+  // Wrap SVG in HTML so it never hits parent DOM (script/onload XSS).
+  const wrapped =
+    "<!DOCTYPE html><html><head><meta charset=utf-8>" +
+    "<style>html,body{margin:0;background:#0f172a;display:flex;align-items:center;justify-content:center;min-height:100%;}</style>" +
+    "</head><body>" + svgText + "</body></html>";
+  stageBody.className = "svg-bg";
+  stageBody.style.cssText = "flex:1;display:flex;flex-direction:column;min-height:440px;padding:0;";
+  const iframe = document.createElement("iframe");
+  iframe.className = "sandbox-frame";
+  iframe.setAttribute("sandbox", "allow-scripts");
+  iframe.setAttribute("referrerpolicy", "no-referrer");
+  iframe.style.background = "transparent";
+  iframe.srcdoc = wrapped;
+  stageBody.appendChild(iframe);
+}
+
+async function detectAndRender(payload, title, owner) {
+  const stageTitle = document.getElementById("stageTitle");
+  const stageBadge = document.getElementById("stageBadge");
+  const stageBody = clearStageBody();
+
+  stageTitle.textContent = title + (owner ? ` (Owner: ${owner.slice(0, 6)}…${owner.slice(-4)})` : "");
+  stageBadge.className = "badge";
+
+  let text = "";
+  let bytes = null;
+
+  if (payload instanceof Uint8Array) {
+    bytes = payload;
+    text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  } else if (typeof payload === "string") {
+    text = payload.trim();
+    const coerced = coerceFieldValue(text);
+    if (coerced instanceof Uint8Array) {
+      bytes = coerced;
+      text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+    }
+  }
+
+  // ENC:v1
+  if (text.startsWith("ENC:v1:")) {
+    currentEncryptedText = text;
+    stageBadge.textContent = "ENC:v1";
+    stageBadge.className = "badge warn";
+
+    const gated = document.getElementById("gatedMode").checked;
+    const claimOk = !!(connectedAddress && owner && connectedAddress.toLowerCase() === owner.toLowerCase());
+    const blocked = gated && owner && !claimOk;
+
+    const card = el("div", { className: "card" }, [
+      el("h3", { text: "Verschlüsseltes Payload (ENC:v1)" }),
+      el("p", {
+        style: "font-size:13px;color:var(--muted);line-height:1.5;",
+        text: "Lab-Format. Messenger ImageNFT nutzt MORGIMGE1 — nicht austauschbar."
+      }),
+      el("div", { className: "kv" }, [
+        el("div", { text: "NFT-Owner" }), el("div", { text: owner || "(kein AddressOwner)" }),
+        el("div", { text: "Claim" }), el("div", { text: connectedAddress || "(kein Claim)" }),
+        el("div", { text: "Gated" }), el("div", {
+          text: blocked
+            ? "BLOCKIERT — Claim ≠ Owner (Claim ist spoofbar; nur UX-Filter)"
+            : gated
+              ? (owner ? "Owner-Claim OK oder Demo ohne Owner" : "kein Owner → kein Gate")
+              : "aus"
+        })
+      ])
+    ]);
+
+    if (blocked) {
+      card.appendChild(el("p", {
+        style: "margin-top:12px;color:var(--err);font-size:13px;",
+        text: "Entschlüsselung gesperrt (Gated). Passende Adresse claimen — oder Gated aus."
+      }));
+    } else {
+      const row = el("div", { style: "margin-top:16px;display:flex;gap:8px;" });
+      const pass = el("input", { type: "password", id: "unlockPass", placeholder: "Passwort…", style: "flex:1;" });
+      const btn = el("button", { type: "button", text: "Entsperren", onclick: () => unlockCurrentNft() });
+      row.appendChild(pass);
+      row.appendChild(btn);
+      card.appendChild(row);
+    }
+    stageBody.appendChild(card);
+    setStatus(blocked ? "Gated: Entschlüsselung blockiert." : "ENC:v1 — Passwort eingeben.");
+    return;
+  }
+
+  // Raster image (bytes)
+  if (bytes) {
+    const mime = sniffImageMime(bytes);
+    if (mime) {
+      stageBadge.textContent = mime.toUpperCase();
+      lastObjectUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+      stageBody.appendChild(el("img", { className: "preview-img", src: lastObjectUrl, alt: title }));
+      setStatus("Bild: " + mime + " (" + bytes.length + " B)");
+      return;
+    }
+  }
+
+  // HTML app
+  const lower = text.toLowerCase();
+  if (lower.includes("<!doctype html") || /<html[\s>]/i.test(text)) {
+    stageBadge.textContent = "HTML sandbox (" + text.length + " B)";
+    mountSandboxedHtml(stageBody, text);
+    setStatus("HTML in sandbox (allow-scripts + allow=microphone; kein allow-same-origin).");
+    return;
+  }
+
+  // SVG — NEVER parent innerHTML
+  if (text.trimStart().startsWith("<svg") || /<svg[\s>]/i.test(text)) {
+    stageBadge.textContent = "SVG sandbox (" + text.length + " B)";
+    stageBody.style.cssText = "flex:1;display:flex;flex-direction:column;min-height:440px;gap:8px;padding:8px;";
+    stageBody.className = "svg-bg";
+    const holder = el("div", { style: "flex:1;display:flex;min-height:400px;" });
+    stageBody.appendChild(holder);
+    mountSandboxedSvg(holder, text);
+    stageBody.appendChild(el("button", {
+      type: "button",
+      className: "sec",
+      text: "SVG herunterladen",
+      onclick: () => downloadBlob(new Blob([text], { type: "image/svg+xml" }), (title || "nft") + ".svg")
+    }));
+    setStatus("SVG in sandbox (kein Parent-DOM).");
+    return;
+  }
+
+  // VC / JSON — display only, no crypto verify, no HTML injection
+  if (text.startsWith("{") && (text.includes("credentialSubject") || text.includes("@context"))) {
+    try {
+      const obj = JSON.parse(text);
+      const subj = obj.credentialSubject || obj;
+      stageBadge.textContent = "VC ANZEIGE";
+      stageBadge.className = "badge warn";
+      const card = el("div", { className: "card" }, [
+        el("h3", { text: "Verifiable Credential (Anzeige)" }),
+        el("p", {
+          style: "font-size:12px;color:var(--warn);",
+          text: "Keine Signatur-/Issuer-Prüfung — nur strukturierte Anzeige."
+        })
+      ]);
+      const kv = el("div", { className: "kv" });
+      for (const [k, v] of Object.entries(subj)) {
+        kv.appendChild(el("div", { text: String(k) }));
+        kv.appendChild(el("div", { text: typeof v === "object" ? JSON.stringify(v) : String(v) }));
+      }
+      card.appendChild(kv);
+      stageBody.appendChild(card);
+      setStatus("VC angezeigt (unverifiziert).");
+      return;
+    } catch (_) { /* fall through */ }
+  }
+
+  // ABC
+  if (text.startsWith("X:") && text.includes("K:")) {
+    stageBadge.textContent = "ABC";
+    const card = el("div", { className: "card" });
+    card.appendChild(el("h3", { text: "ABC-Notation" }));
+    card.appendChild(el("pre", {
+      style: "background:#080b12;padding:10px;border-radius:8px;font-size:12px;overflow:auto;text-align:left;",
+      text: text
+    }));
+    const piano = el("div", { className: "piano-vis", id: "pianoVis" });
+    for (let i = 0; i < 12; i++) piano.appendChild(el("div", { className: "pkey", id: "pk" + i }));
+    card.appendChild(piano);
+    const abcCopy = text;
+    card.appendChild(el("button", {
+      type: "button",
+      text: "WebAudio abspielen",
+      onclick: () => playAbcNotes(abcCopy)
+    }));
+    stageBody.appendChild(card);
+    setStatus("ABC geladen.");
+    return;
+  }
+
+  // Explicit BASE64:name:… or remaining binary
+  if (text.startsWith("BASE64:") || (bytes && bytes.length > 0 && !sniffImageMime(bytes))) {
+    let fileBytes = bytes;
+    let fileName = (title || "payload") + ".bin";
+    if (text.startsWith("BASE64:")) {
+      const rest = text.slice(7);
+      const sep = rest.indexOf(":");
+      if (sep > 0) {
+        fileName = rest.slice(0, sep).replace(/[^\w.\-]+/g, "_") || fileName;
+        fileBytes = b64ToBuf(rest.slice(sep + 1));
+      } else {
+        fileBytes = b64ToBuf(rest);
+      }
+    }
+    if (!fileBytes) {
+      stageBody.appendChild(el("div", { className: "card", text: "Keine Bytes." }));
+      return;
+    }
+    const info = detectMagicBytes(fileBytes);
+    if (!/\.\w+$/.test(fileName)) fileName = (title || "payload") + info.ext;
+    const hashHex = await sha256Hex(fileBytes);
+
+    stageBadge.textContent = "BINÄR " + info.label;
+    stageBadge.className = "badge warn";
+
+    const card = el("div", { className: "card" }, [
+      el("h3", { text: "Binärpayload (Download mit Warnung)" }),
+      el("p", {
+        style: "font-size:13px;color:var(--err);line-height:1.45;",
+        text: "EXE/APK/Wasm aus fremden NFTs können Schadcode sein. Nur Hash prüfen und bewusst herunterladen — nie blind ausführen. Nicht Messenger-Default."
+      }),
+      el("div", { className: "kv" }, [
+        el("div", { text: "Name" }), el("div", { text: fileName }),
+        el("div", { text: "Typ" }), el("div", { text: info.label }),
+        el("div", { text: "Größe" }), el("div", { text: fileBytes.length + " B" }),
+        el("div", { text: "SHA-256" }), el("div", { text: hashHex })
+      ])
+    ]);
+    const fb = fileBytes;
+    const fn = fileName;
+    card.appendChild(el("button", {
+      type: "button",
+      style: "margin-top:16px;",
+      text: "Download nur nach Bestätigung",
+      onclick: () => {
+        if (confirm("Wirklich „" + fn + "“ (" + fb.length + " B) herunterladen?\nNicht ausführen, wenn du die Quelle nicht vertraust.")) {
+          downloadBlob(new Blob([fb], { type: "application/octet-stream" }), fn);
+        }
+      }
+    }));
+    stageBody.appendChild(card);
+    setStatus("Binär: Hash gezeigt, Download hinter Confirm.");
+    return;
+  }
+
+  // Markdown-ish / plain text
+  stageBadge.textContent = "TEXT (" + text.length + ")";
+  stageBody.appendChild(el("div", { className: "card" }, [
+    el("h3", { text: "Text" }),
+    el("pre", {
+      style: "white-space:pre-wrap;font-size:13px;text-align:left;",
+      text: text
+    })
+  ]));
+  setStatus("Text geladen.");
+}
+
+async function unlockCurrentNft() {
+  const pass = document.getElementById("unlockPass")?.value;
+  if (!pass || !currentEncryptedText) return;
+
+  const gated = document.getElementById("gatedMode").checked;
+  if (gated && currentOwner) {
+    if (!connectedAddress || currentOwner.toLowerCase() !== connectedAddress.toLowerCase()) {
+      alert("Gated: Claim-Adresse ≠ Owner.\n(Claim ist spoofbar — nur Lab-UX.)");
+      return;
+    }
+  }
+
+  try {
+    const decrypted = await decryptPayload(currentEncryptedText, pass);
+    setStatus("Entschlüsselt.");
+    await detectAndRender(decrypted, currentMetaName + " [entsperrt]", currentOwner);
+  } catch (e) {
+    alert("Falsches Passwort oder Daten.");
+    setStatus("Entschlüsselung fehlgeschlagen.", true);
+  }
+}
+
+function renderRawObject(id, owner, fields) {
+  document.getElementById("stageTitle").textContent = id;
+  document.getElementById("stageBadge").textContent = "MOVE";
+  const stageBody = clearStageBody();
+  stageBody.appendChild(el("div", { className: "card" }, [
+    el("h3", { text: "Rohobjekt (kein bekanntes Payload-Feld)" }),
+    el("div", { className: "kv" }, [
+      el("div", { text: "Object ID" }), el("div", { text: id }),
+      el("div", { text: "Owner" }), el("div", { text: owner || "Shared/Immutable" })
+    ]),
+    el("pre", {
+      style: "background:#080b12;padding:10px;border-radius:8px;font-size:11px;max-height:260px;overflow:auto;margin-top:12px;text-align:left;",
+      text: JSON.stringify(fields, null, 2)
+    })
+  ]));
+  setStatus("Rohansicht.");
+}
+
+function downloadBlob(blob, filename) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+function detectMagicBytes(u8) {
+  if (!u8 || u8.length < 4) return { ext: ".bin", label: "unbekannt" };
+  if (u8[0] === 0x4d && u8[1] === 0x5a) return { ext: ".exe", label: "Windows PE (.exe) — VORSICHT" };
+  if (u8[0] === 0x50 && u8[1] === 0x4b) return { ext: ".zip", label: "ZIP/APK" };
+  if (u8[0] === 0x25 && u8[1] === 0x50 && u8[2] === 0x44 && u8[3] === 0x46) return { ext: ".pdf", label: "PDF" };
+  if (u8[0] === 0x00 && u8[1] === 0x61 && u8[2] === 0x73 && u8[3] === 0x6d) return { ext: ".wasm", label: "WebAssembly — VORSICHT" };
+  return { ext: ".bin", label: "Binärdaten" };
+}
+
+async function sha256Hex(u8) {
+  const hash = await crypto.subtle.digest("SHA-256", u8);
+  return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function playAbcNotes(abc) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const noteMap = { C: 261.63, D: 293.66, E: 329.63, F: 349.23, G: 392.00, A: 440.00, B: 493.88, c: 523.25 };
+  const body = abc.split("\n").filter((l) => !l.includes(":")).join(" ");
+  const tokens = body.match(/[A-Ga-g]/g) || ["C", "E", "G", "c"];
+  tokens.forEach((n, idx) => {
+    const freq = noteMap[n] || 440;
+    const t = ctx.currentTime + idx * 0.25;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(freq, t);
+    gain.gain.setValueAtTime(0.3, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.23);
+    setTimeout(() => {
+      document.querySelectorAll(".pkey").forEach((k) => k.classList.remove("active"));
+      document.getElementById("pk" + (idx % 12))?.classList.add("active");
+    }, idx * 250);
+  });
+}
+
+async function runDemo(type) {
+  currentOwner = null;
+  if (type === "html") {
+    const demoHtml =
+      "<!DOCTYPE html><html><body style=\"background:#111;color:#0f8;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:90vh;margin:0\">" +
+      "<h2>On-Chain Mini-Synth</h2><p>Sandbox-iframe</p>" +
+      "<div style=\"display:flex;gap:10px\">" +
+      [261, 329, 392, 523].map((f, i) =>
+        "<button onclick=\"p(" + f + ")\" style=\"padding:20px 28px;font-size:18px;background:#0f8;border:none;border-radius:10px;cursor:pointer;font-weight:bold\">Ton " + (i + 1) + "</button>"
+      ).join("") +
+      "</div><script>const c=new AudioContext();function p(f){const o=c.createOscillator(),g=c.createGain();o.frequency.value=f;g.gain.setValueAtTime(.4,c.currentTime);g.gain.exponentialRampToValueAtTime(.01,c.currentTime+.4);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.4)}<\/script></body></html>";
+    await detectAndRender(demoHtml, "Demo: HTML", null);
+  } else if (type === "svg") {
+    const demoSvg =
+      '<svg width="260" height="260" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">' +
+      '<rect width="200" height="200" rx="28" fill="#0f172a" stroke="#00e599" stroke-width="4"/>' +
+      '<circle cx="100" cy="100" r="55" fill="none" stroke="#00e599" stroke-width="6" stroke-dasharray="40 20">' +
+      '<animateTransform attributeName="transform" type="rotate" from="0 100 100" to="360 100 100" dur="8s" repeatCount="indefinite"/>' +
+      '</circle><text x="100" y="106" text-anchor="middle" fill="#fff" font-family="sans-serif" font-weight="bold" font-size="16">SVG OK</text></svg>';
+    await detectAndRender(demoSvg, "Demo: SVG", null);
+  } else if (type === "img") {
+    // 1x1 PNG
+    const b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    await detectAndRender(b64ToBuf(b64), "Demo: PNG", null);
+  } else if (type === "music") {
+    await detectAndRender("X:1\nT:Lab Chiptune\nM:4/4\nK:C\nC E G c | G E C2 | D F A d | G B d2 | c4", "Demo: ABC", null);
+  } else if (type === "w3c") {
+    await detectAndRender(JSON.stringify({
+      "@context": ["https://www.w3.org/2018/credentials/v1"],
+      type: ["VerifiableCredential", "MembershipPass"],
+      credentialSubject: {
+        id: "did:iota:0xdemo",
+        Titel: "Lab Pass",
+        Hinweis: "Anzeige ohne Signaturprüfung"
+      }
+    }), "Demo: VC", null);
+  } else if (type === "bin") {
+    const mzBytes = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00, 0x4c, 0x41, 0x42, 0x00]);
+    await detectAndRender(mzBytes, "Demo_tool", null);
+  } else if (type === "enc") {
+    const secretHtml =
+      "<!DOCTYPE html><html><body style=\"background:#064e3b;color:#ecfdf5;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:90vh;margin:0;text-align:center\">" +
+      "<div><h1>Tresor offen</h1><p>Passwort Demo: iota</p></div></body></html>";
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey("iota", salt);
+    const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(secretHtml));
+    const packed = "ENC:v1:" + bufToB64(salt) + ":" + bufToB64(iv) + ":" + bufToB64(cipher);
+    await detectAndRender(packed, "Demo ENC (Passwort: iota)", null);
+  }
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  const params = new URLSearchParams(window.location.search);
+  const rpc = params.get("rpc");
+  if (rpc) {
+    const sel = document.getElementById("netSelect");
+    let found = false;
+    for (const opt of sel.options) {
+      if (opt.value === rpc) {
+        sel.value = rpc;
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      const opt = document.createElement("option");
+      opt.value = rpc;
+      opt.textContent = "RPC aus Link";
+      sel.appendChild(opt);
+      sel.value = rpc;
+    }
+  }
+  const id = params.get("id");
+  if (id) {
+    document.getElementById("objInput").value = id;
+    loadFromChain();
+  }
+});
+</script>
+</body>
+</html>

@@ -38,6 +38,12 @@ import {
   peekNftGateObjectId,
 } from '@/frontend/lib/nft-gate-dek-capsule'
 import {
+  isNftShareV1Wire,
+  packNftShareV1Wire,
+  parseNftShareV1Wire,
+} from '@/frontend/lib/nft-share-wire'
+import { rememberEvidencePassphrase } from '@/frontend/lib/evidence-passphrase-local-store'
+import {
   evaluateNftGateAppAccess,
   findNftTimeLeaseByNft,
   NFT_TIME_LEASE_CHANGED,
@@ -268,6 +274,105 @@ async function resolveAutoPassphraseForWire(wire: string): Promise<{
     owned: true,
     cardObjectId: binding.cardObjectId,
   }
+}
+
+/** Enc-NFT-Freigabe (MORG_NFTSHARE_V1): Amateur = Karte ohne PW-Klartext; Profi = Roh-Wire optional. */
+function NftShareMessageBody(p: {
+  content: string
+  onCopyRaw: () => void
+  copiedRaw: boolean
+}) {
+  const parsed = useMemo(() => parseNftShareV1Wire(p.content), [p.content])
+  const [showPass, setShowPass] = useState(false)
+  const [showRaw, setShowRaw] = useState(false)
+  const [copied, setCopied] = useState<'wire' | 'pass' | null>(null)
+
+  useEffect(() => {
+    if (!parsed) return
+    rememberEvidencePassphrase({ objectId: parsed.objectId, passphrase: parsed.passphrase })
+  }, [parsed])
+
+  if (!parsed) {
+    return (
+      <div className="space-y-1 rounded-md border border-border/60 bg-muted/20 p-2 text-xs">
+        <p className="font-medium">NFT-Share (ungültig)</p>
+        <button type="button" className="underline" onClick={p.onCopyRaw}>
+          {p.copiedRaw ? 'Kopiert' : 'Rohtext kopieren'}
+        </button>
+      </div>
+    )
+  }
+
+  const copyWire = () => {
+    try {
+      const w = packNftShareV1Wire(parsed)
+      void navigator.clipboard.writeText(w)
+      setCopied('wire')
+      setTimeout(() => setCopied(null), 1600)
+    } catch {
+      /* ignore */
+    }
+  }
+  const copyPass = () => {
+    void navigator.clipboard.writeText(parsed.passphrase)
+    setCopied('pass')
+    setTimeout(() => setCopied(null), 1600)
+  }
+
+  return (
+    <div className="space-y-2 rounded-md border border-emerald-700/35 bg-emerald-950/15 p-2.5 text-xs">
+      <p className="font-semibold text-foreground">Enc-NFT Freigabe</p>
+      <p className="text-muted-foreground">
+        {parsed.name ? `${parsed.name} · ` : ''}
+        Object-ID <span className="font-mono">{parsed.objectId.slice(0, 12)}…</span>
+        {parsed.contentType ? ` · ${parsed.contentType}` : ''}
+      </p>
+      <p className="text-[10px] text-muted-foreground">
+        Passphrase lokal gemerkt. Zum Weiterverkaufen: Share-Wire an den Käufer (E2EE) — Besitz separat
+        transferieren.
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          className="rounded-md border border-border bg-background px-2 py-1 font-medium hover:bg-muted"
+          onClick={copyWire}
+        >
+          {copied === 'wire' ? 'Share-Wire kopiert' : 'Share-Wire kopieren'}
+        </button>
+        <button
+          type="button"
+          className="rounded-md border border-border bg-background px-2 py-1 hover:bg-muted"
+          onClick={() => setShowPass((v) => !v)}
+        >
+          {showPass ? 'Passphrase verbergen' : 'Passphrase zeigen'}
+        </button>
+        {showPass ? (
+          <button
+            type="button"
+            className="rounded-md border border-border bg-background px-2 py-1 font-mono hover:bg-muted"
+            onClick={copyPass}
+          >
+            {copied === 'pass' ? 'PW kopiert' : 'Passphrase kopieren'}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="rounded-md border border-border/60 px-2 py-1 text-muted-foreground hover:bg-muted"
+          onClick={() => setShowRaw((v) => !v)}
+        >
+          {showRaw ? 'Roh aus' : 'Roh-Wire (Profi)'}
+        </button>
+      </div>
+      {showPass ? (
+        <p className="break-all font-mono text-[10px] text-amber-100/90">{parsed.passphrase}</p>
+      ) : null}
+      {showRaw ? (
+        <pre className="max-h-28 overflow-auto whitespace-pre-wrap break-all rounded bg-black/30 p-1.5 font-mono text-[10px]">
+          {p.content}
+        </pre>
+      ) : null}
+    </div>
+  )
 }
 
 function PassphraseMessageBody(p: {
@@ -1163,6 +1268,16 @@ export function ChatMessageBody({
     return (
       <NftGateMessageBody
         content={isNftGateMessageWire(wire) ? wire : raw}
+        onCopyRaw={() => void copyRaw()}
+        copiedRaw={copied === 'raw'}
+      />
+    )
+  }
+
+  if (isNftShareV1Wire(raw) || isNftShareV1Wire(wire)) {
+    return (
+      <NftShareMessageBody
+        content={isNftShareV1Wire(wire) ? wire : raw}
         onCopyRaw={() => void copyRaw()}
         copiedRaw={copied === 'raw'}
       />

@@ -34,7 +34,7 @@ import {
   estimateImageNftMintGasBudget,
   prepareEvidenceImageForMint,
 } from '@/frontend/lib/evidence-image-mint-prepare'
-import { resolveImageNftObjectIdFromDigest } from '@/frontend/lib/evidence-image-mint-object-id'
+import { resolveImageNftObjectIdFromDigestWithRetry } from '@/frontend/lib/evidence-image-mint-object-id'
 import {
   packEvidenceDescription,
   type EvidenceAttrPair,
@@ -89,7 +89,7 @@ export async function mintEvidenceImageNft(input: MintEvidenceImageInput): Promi
   if (!signer || !signerAddr) {
     return { ok: false, error: 'Kein Session-Signer — Tresor entsperren.' }
   }
-  if (!input.plainBytes.length) return { ok: false, error: 'Kein Bild.' }
+  if (!input.plainBytes.length) return { ok: false, error: 'Keine Datei / leere Bytes.' }
 
   let plainBytes = input.plainBytes
   let contentType = input.contentType || 'image/png'
@@ -114,7 +114,7 @@ export async function mintEvidenceImageNft(input: MintEvidenceImageInput): Promi
   if (plainBytes.length > EVIDENCE_IMAGE_MAX_RAW_BYTES) {
     return {
       ok: false,
-      error: `Bild zu groß (${plainBytes.length} B, max. ${EVIDENCE_IMAGE_MAX_RAW_BYTES} B).`,
+      error: `Payload zu groß (${plainBytes.length} B, max. ${EVIDENCE_IMAGE_MAX_RAW_BYTES} B — IOTA Pure-Arg ≤16384). Datei verkleinern/minify.`,
     }
   }
 
@@ -132,7 +132,7 @@ export async function mintEvidenceImageNft(input: MintEvidenceImageInput): Promi
     if (imageData.length > EVIDENCE_IMAGE_MAX_RAW_BYTES) {
       return {
         ok: false,
-        error: `Ciphertext zu groß (${imageData.length} B). Bild verkleinern.`,
+        error: `Ciphertext zu groß (${imageData.length} B, max. ${EVIDENCE_IMAGE_MAX_RAW_BYTES} B Pure-Arg). Unverschlüsselt minten oder Datei kürzen.`,
       }
     }
   }
@@ -213,7 +213,11 @@ export async function mintEvidenceImageNft(input: MintEvidenceImageInput): Promi
         error: `Chain-Status: ${out.status || 'kein Digest'}${detail} (Bytes ${imageData.length}, Gas ${gasBudget}).`,
       }
     }
-    const objectId = (await resolveImageNftObjectIdFromDigest(out.digest!)) || undefined
+    const objectId =
+      (await resolveImageNftObjectIdFromDigestWithRetry(out.digest!, {
+        attempts: 5,
+        delayMs: 350,
+      })) || undefined
     return {
       ok: true,
       digest: out.digest!,

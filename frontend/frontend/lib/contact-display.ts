@@ -23,6 +23,16 @@ export function contactDisplayLabel(
   return lab && lab.length > 0 ? lab : null
 }
 
+/** Anzeigename für die eigene Zeile / Profil — Telefonbuch-Label, sonst „Ich“. */
+export function resolveSelfDisplayName(
+  directory: Record<string, ContactMeshEntryClient>,
+  myAddress: string | null | undefined
+): string {
+  const addr = (myAddress || '').trim()
+  if (!addr) return 'Ich'
+  return contactDisplayLabel(directory, addr) || 'Ich'
+}
+
 /** Telefonbuch-Alias → Wallet (exakter Name, case-insensitive). */
 export function lookupContactAddressByLabel(
   directory: Record<string, ContactMeshEntryClient>,

@@ -53,7 +53,18 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 | **H.24** Package-UI | **Später** | Expertenmodus reicht PC; Multi-Package = Inbox-Namespaces |
 | **EXE Scheibe C** (Standalone zum Verteilen) | **Ist** (User-Go 2026-11-29, v11) | Production-Standalone + pruned Backend; Nutzerdaten `%APPDATA%\Morgendrot-Messenger\`; Release-Tag `exe-c-v11` (kein Binary im Git) |
 
-**Nächste PC-Arbeit:** ~~F0 + Stealth-Purge + EXE C v11~~ **Ist**. Als Nächstes: F2 nur nach Go; Outdoor/Handy später. Spec **`docs/STEALTH-SLOT-TAG-SPEC.md`**. M4e ≠ Stealth. C1 → `docs/IDEEN-BACKLOG.md`.
+**Nächste PC-Arbeit:** ~~F0 + Stealth-Purge + EXE C v11 + F1 Inventar~~ **Ist**. **Security-Scheibe SEC** (CSP → Vault-Auto-Lock → AES non-extractable → Claims) parallel möglich, ohne Handy/Phase-2. **F2** nur nach Go. Spec **`docs/STEALTH-SLOT-TAG-SPEC.md`**.
+
+### SEC · Browser-/Messenger-Härtung (User 2026-11-30 — Reihenfolge fest)
+
+| Stufe | Inhalt | Gate | Wann |
+|-------|--------|------|------|
+| **SEC.1 CSP** | `Content-Security-Policy-Report-Only` → Enforce in `next.config` + Electron-Fenster; Audit HTML-Sinks / Inline-Scripts | Report-Only grün, dann Enforce; keine Feature-Wildwuchs | **als Nächstes** (risikoarm, PC) |
+| **SEC.2 Vault-Auto-Lock** | Idle-Timeout + weniger Klartext in `localStorage` | manuell + kurze Tests | nach SEC.1 |
+| **SEC.3 AES Session-Keys** | Abgeleitete Keys RAM `extractable: false`; ECDH-Backup/Unlock **erst** wenn Pfad klar | Vitest Crypto-Pfad | nach SEC.2 |
+| **SEC.4 Claims** | `docs/SECURITY-CLAIMS-CHECK-2026-11.md` Grenzen ehrlich nachziehen | Review | mit/nach SEC.3 |
+
+**Nicht:** Security als Big-Bang parallel zu F2-Splits oder Handy-Phase.
 
 **Chat-Modell (Ist, nicht Bug):** Sidebar-Zeile = **Kontakt/Gruppe**, nicht „IOTA-Kanal“. Ein Kontakt mit Label „test iota“ + verknüpfter Telegram-Chat-ID zeigt **Telegram- und IOTA-Zeilen im selben Thread** (Sendepfad **Alle**). Filter: Kopf **IOTA** / **Telegram** / **Funk** blendet Quellen. Untertitel zeigt passende Kanäle (`IOTA · Telegram`). Handbuch Sendepfad-Tabelle.
 
@@ -64,7 +75,7 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 | Stufe | Inhalt | Gate | Wann |
 |-------|--------|------|------|
 | **F0 Secrets** | Zero-Leak: `.gitignore` / Tracked Secrets / `NEXT_PUBLIC_*` / Release-Skripte / Desktop-Bundle — **nur Report** | manuell + ggf. kleines Check-Script; kein Refactor | **als Nächstes nach Merge** (risikoarm) |
-| **F1 Inventar** | Liste Dateien ≫~300 Zeilen + Verdacht tot/Alt-Kommentar; **kein** Split | Text-Report an User | nach F0 |
+| **F1 Inventar** | Liste Dateien ≫~300 Zeilen + Verdacht tot/Alt-Kommentar; **kein** Split | Text-Report an User | **Ist** `docs/F1-INVENTAR-REPORT.md` (2026-11-29) |
 | **F2 Split** | Nur nach User-**„Go“** (oder explizit „3 größte UI“): 1–3 Dateien/Paket; reine UI/Helfer-Extraktion | `lint` · `tsc --noEmit` · **`npm run test:unit`** (volle Suite — **nicht** hart „88/88“, das ist H.15-Desk) · betroffene Smokes | nach Go |
 | **F3 Bericht** | Secrets-Ergebnis · Splits Vorher/Nachher · CI grün | kurz, ehrlich | pro Paket |
 

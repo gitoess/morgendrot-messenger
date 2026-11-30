@@ -118,7 +118,7 @@ export function ChatViewAttachmentBar(p: ChatViewAttachmentBarProps) {
       <input
         ref={compactFileRef}
         type="file"
-        accept="image/*,.jpg,.jpeg,.png,.webp,.gif,.txt,text/plain,.opus,.ogg,audio/ogg,audio/opus,application/ogg,video/ogg"
+        accept="image/*,.jpg,.jpeg,.png,.webp,.gif,.txt,.html,.htm,.svg,.md,.json,.abc,text/plain,text/html,image/svg+xml,application/json,.opus,.ogg,audio/ogg,audio/opus,application/ogg,video/ogg"
         className="hidden"
         onChange={onFileChange}
       />

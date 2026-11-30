@@ -178,21 +178,18 @@ export function useChatViewShellProps(deps: ChatViewShellPropsDeps) {
 
   const groupPanelDirectory = contactDirectoryRead.directory
 
-  const myDataPanelProps = useMemo(
-    () => ({
-      myAddressLine: inboxFeedRead.myAddress,
-      displayName: deps.peeringQr?.displayName,
-      myTelegramChatId: lookupContactEntry(contactDirectoryRead.directory, inboxFeedRead.myAddress)
-        ?.telegramChatId,
+  const myDataPanelProps = useMemo(() => {
+    const me = inboxFeedRead.myAddress
+    const fromDirectory = lookupContactEntry(contactDirectoryRead.directory, me)?.label?.trim()
+    return {
+      myAddressLine: me,
+      // Telefonbuch-Label ist SSOT; peeringQr.displayName nur Fallback
+      displayName: fromDirectory || deps.peeringQr?.displayName,
+      myTelegramChatId: lookupContactEntry(contactDirectoryRead.directory, me)?.telegramChatId,
       onPeeringImported: deps.peeringQr?.onPeeringImported,
       onPeeringStatus: deps.peeringQr?.onPeeringStatus,
-    }),
-    [
-      inboxFeedRead.myAddress,
-      contactDirectoryRead.directory,
-      deps.peeringQr,
-    ]
-  )
+    }
+  }, [inboxFeedRead.myAddress, contactDirectoryRead.directory, deps.peeringQr])
 
   return {
     chatHeaderProps,
