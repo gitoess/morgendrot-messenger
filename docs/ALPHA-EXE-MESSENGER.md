@@ -75,10 +75,10 @@ npm run desktop:exe:c
 
 Artefakt (lokal):
 
-- `exports/messenger-desktop-exe-c-v11/win-unpacked/IOTA-Messenger.exe` (zum Testen)
-- Portable: `exports/messenger-desktop-exe-c-v11/IOTA-Messenger-Standalone-Portable.exe`
+- `exports/messenger-desktop-exe-c-v12/win-unpacked/IOTA-Messenger.exe` (zum Testen)
+- Portable: `exports/messenger-desktop-exe-c-v12/IOTA-Messenger-Standalone-Portable.exe`
 
-**Verteilen:** GitHub Release-Tag **`exe-c-v11`** (Asset `IOTA-Messenger-Standalone-Portable.exe`) — **nicht** die EXE ins Git committen.
+**Verteilen:** GitHub Release-Tag **`exe-c-v12`** (Asset `IOTA-Messenger-Standalone-Portable.exe`) — **nicht** die EXE ins Git committen.
 
 Hinweise:
 
@@ -86,6 +86,6 @@ Hinweise:
 - Build-Pflicht: **`NEXT_PUBLIC_PRODUCT_ID=iota-messenger`** (sonst Caps = Morgendrot → SOS/Handoff sichtbar).
 - Laufzeit: Next Production **:3341**, API :3342. Fenster: einmalige Navigation nach API+UI.
 - `asar: false` · Locales `de`/`en-US` · Bundle ohne TypeScript-Package/Maps.
-- Unpacked groß durch Electron-Runtime; Portable ~100 MB. Artefakt (lokal): **`…-exe-c-v11`**.
-- Alte `…-c-v2` … `…-c-v10` = Wegwerf. Edition: `MESSENGER_EDITION=iota-messenger`.
+- Unpacked groß durch Electron-Runtime; Portable ~100 MB. Artefakt (lokal): **`…-exe-c-v12`**.
+- Alte `…-c-v2` … `…-c-v11` = Wegwerf. Edition: `MESSENGER_EDITION=iota-messenger`.
 - Einstellungen → IOTA: „Wo senden?“ / Gas über `shouldUseManagedNetworkSettings` (Edition = an).

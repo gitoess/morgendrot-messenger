@@ -51,9 +51,9 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 | **Linkify** | **Nicht jetzt** | Regel + Phishing-UX; Backlog merken |
 | **H.37** Multi-Profil | **Später** | Unlock/Vault-Kern; nie parallel = großer Schnitt |
 | **H.24** Package-UI | **Später** | Expertenmodus reicht PC; Multi-Package = Inbox-Namespaces |
-| **EXE Scheibe C** (Standalone zum Verteilen) | **Ist** (User-Go 2026-11-29, v11) | Production-Standalone + pruned Backend; Nutzerdaten `%APPDATA%\Morgendrot-Messenger\`; Release-Tag `exe-c-v11` (kein Binary im Git) |
+| **EXE Scheibe C** (Standalone zum Verteilen) | **Ist** (2026-11-30, v12) | Production-Standalone + pruned Backend; Nutzerdaten `%APPDATA%\Morgendrot-Messenger\`; Release-Tag `exe-c-v12` (kein Binary im Git) |
 
-**Nächste PC-Arbeit:** ~~F0 + Stealth-Purge + EXE C v11 + F1 Inventar~~ **Ist**. **Security-Scheibe SEC** (CSP → Vault-Auto-Lock → AES non-extractable → Claims) parallel möglich, ohne Handy/Phase-2. **F2** nur nach Go. Spec **`docs/STEALTH-SLOT-TAG-SPEC.md`**.
+**Nächste PC-Arbeit:** ~~F0 + Stealth-Purge + EXE C v12 + F1 Inventar~~ **Ist**. **Security-Scheibe SEC** (CSP → Vault-Auto-Lock → AES non-extractable → Claims) parallel möglich, ohne Handy/Phase-2. **F2** nur nach Go. Spec **`docs/STEALTH-SLOT-TAG-SPEC.md`**.
 
 ### SEC · Browser-/Messenger-Härtung (User 2026-11-30 — Reihenfolge fest)
 
@@ -87,7 +87,7 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 |---------|--------|---------------------|
 | **1 F0-Härtung** | **Jetzt / risikoarm** | `.morgendrot-secrets*` + lokale `exports/`-Smoke/ZIPs ignorieren (**README bleibt**); `ffplay`/`ffprobe` aus Tracking; `env/roles/*` Templates OK; `monitor.env` = öffentliche Chain-IDs |
 | **2 Stealth-Abschluss** | **Ist** | ⋯ → „Von Chain löschen“ → `purge_stealth_entry`; Sender+Empfänger; optional (kein Auto). Event bei Burn-Pref **ausgeblendet**. Wall-Clock gestrichen. |
-| **3 EXE C** | **Ist v11** | `npm run desktop:exe:c` → Portable; Bundle ohne persönliche Secrets; Edition-Caps + Gas/Mainnet; GitHub Release `exe-c-v11` (Asset, nicht Repo). |
+| **3 EXE C** | **Ist v12** | `npm run desktop:exe:c` → Portable; Bundle ohne persönliche Secrets; Edition-Caps + Gas/Mainnet; GitHub Release `exe-c-v12` (Asset, nicht Repo). |
 
 ### C · Geparkt (nach B / nicht jetzt)
 
