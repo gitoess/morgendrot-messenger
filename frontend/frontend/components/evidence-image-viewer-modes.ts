@@ -10,6 +10,7 @@ export type EvidenceImageViewerMode =
   | 'mailbox'
   | 'guthaben'
   | 'zeitkapsel'
+  | 'zustand'
 
 export const ALL_EVIDENCE_MODES: { id: EvidenceImageViewerMode; label: string }[] = [
   { id: 'wire', label: 'Posteingang-Bilder' },
@@ -19,6 +20,7 @@ export const ALL_EVIDENCE_MODES: { id: EvidenceImageViewerMode; label: string }[
   { id: 'mint', label: 'Minten' },
   { id: 'guthaben', label: 'NFT gesichert' },
   { id: 'zeitkapsel', label: 'Verleihen / Zurückholen' },
+  { id: 'zustand', label: 'Zustands-NFT' },
 ]
 
 export const BROWSE_MODE_IDS: readonly EvidenceImageViewerMode[] = [
@@ -28,7 +30,12 @@ export const BROWSE_MODE_IDS: readonly EvidenceImageViewerMode[] = [
   'object',
 ]
 
-export const ACT_MODE_IDS: readonly EvidenceImageViewerMode[] = ['mint', 'guthaben', 'zeitkapsel']
+export const ACT_MODE_IDS: readonly EvidenceImageViewerMode[] = [
+  'mint',
+  'guthaben',
+  'zeitkapsel',
+  'zustand',
+]
 
 export const NFT_WALLET_MODES: EvidenceImageViewerMode[] = [
   'owner',
@@ -36,4 +43,5 @@ export const NFT_WALLET_MODES: EvidenceImageViewerMode[] = [
   'mint',
   'guthaben',
   'zeitkapsel',
+  'zustand',
 ]

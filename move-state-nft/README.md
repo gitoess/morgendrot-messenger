@@ -19,8 +19,13 @@ Caps: `kind`≤64, `name`≤128, `ui_bytes`≤16000, `note`≤512. Historie = Ev
 npm run test:move:state-nft
 ```
 
+## UI (A.2)
+
+Evidence-/NFT-Dialog → Handeln → **Zustands-NFT** (`StateNftPanel`).
+Package-ID nach Publish in die UI eintragen (localStorage `morgendrot.stateNft.packageId.v1`).
+
 ## Noch nicht
 
-- On-chain Publish / Package-ID in der App
-- Lab/Galerie-UI (Schritt A.2)
+- On-chain Publish / feste Default-Package-ID
 - Variante B (Shared + IssuerCap)
+- Owner-Galerie-Query parallel zu ImageNFT

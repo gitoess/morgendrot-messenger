@@ -63,6 +63,7 @@ import {
 } from '@/frontend/lib/evidence-image-viewer-helpers'
 import { MessengerNftInfoPanel } from '@/frontend/components/messenger-nft-info-panel'
 import { NftCardToolsSection } from '@/frontend/components/nft-card-tools-section'
+import { StateNftPanel } from '@/frontend/components/state-nft-panel'
 import { NftTimeLeasePanel } from '@/frontend/components/nft-time-lease-panel'
 import { countOpenNftTimeLeases } from '@/frontend/components/nft-time-lease-reclaim-hub'
 import { requestNftVaultBalanceRefresh } from '@/frontend/components/dashboard-nft-secured-balances'
@@ -1717,7 +1718,9 @@ export function ChatViewEvidenceImageViewerButton(p?: {
         </div>
 
         <div className="min-h-[min(52vh,28rem)] flex-1 overflow-y-auto pt-3">
-          {mode === 'guthaben' || mode === 'zeitkapsel' ? (
+          {mode === 'zustand' ? (
+            <StateNftPanel disabled={busy} preferredObjectId={p?.preferredObjectId} />
+          ) : mode === 'guthaben' || mode === 'zeitkapsel' ? (
             <NftCardToolsSection
               tool={mode}
               disabled={busy}
@@ -2492,7 +2495,8 @@ export function ChatViewEvidenceImageViewerButton(p?: {
           {pendingCipher &&
           mode !== 'mint' &&
           mode !== 'guthaben' &&
-          mode !== 'zeitkapsel' ? (
+          mode !== 'zeitkapsel' &&
+          mode !== 'zustand' ? (
             <div className="space-y-2 rounded-md border border-amber-600/40 bg-amber-500/10 p-3">
               <Label htmlFor="evidence-pass">Passphrase</Label>
               <Input
@@ -2509,7 +2513,11 @@ export function ChatViewEvidenceImageViewerButton(p?: {
             </div>
           ) : null}
 
-          {sharePassphrase && mode !== 'mint' && mode !== 'guthaben' && mode !== 'zeitkapsel' ? (
+          {sharePassphrase &&
+          mode !== 'mint' &&
+          mode !== 'guthaben' &&
+          mode !== 'zeitkapsel' &&
+          mode !== 'zustand' ? (
             <div className="space-y-2 rounded-md border border-amber-600/40 bg-amber-500/10 p-3">
               <p className="text-xs font-medium">Gemerkte / eingegebene Passphrase</p>
               <Input readOnly value={sharePassphrase} className="font-mono text-xs" />

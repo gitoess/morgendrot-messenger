@@ -91,7 +91,7 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 
 ### C · Geparkt (nach B / nicht jetzt)
 
-**H.19** Forensic · **H.21** Kurier · **M4e-Schubladen-UX** (ganz hinten) · **H.18 Codec2** · **Vault ID-Snapshot** · H.12 · H.24 · H.26 Alarmgruppe · H.30 · H.37 · C1-Default · C1 Gerätewechsel-Backup · Delayed-Upload · H.25a Outdoor · H.3 Mesh · Linkify · CSP-**Nonce**/ohne unsafe-inline (nach SEC.1 Baseline) · weitere F2-Splits (nach Go) · **Lebende NFTs A.2 UI** (A.1 Move Ist: `move-state-nft/`; ImageNFT/messaging unberührt; Konzept `docs/IDEEN-BACKLOG.md` § Zustands-NFTs).
+**H.19** Forensic · **H.21** Kurier · **M4e-Schubladen-UX** (ganz hinten) · **H.18 Codec2** · **Vault ID-Snapshot** · H.12 · H.24 · H.26 Alarmgruppe · H.30 · H.37 · C1-Default · C1 Gerätewechsel-Backup · Delayed-Upload · H.25a Outdoor · H.3 Mesh · Linkify · CSP-**Nonce**/ohne unsafe-inline (nach SEC.1 Baseline) · weitere F2-Splits (nach Go) · **Lebende NFTs Publish/Live-Smoke** (A.1+A.2 Ist: `move-state-nft/` + Tab Zustands-NFT; ImageNFT/messaging unberührt).
 
 ### D · Ganz hinten (User 2026-11-27 — nicht anfassen)
 

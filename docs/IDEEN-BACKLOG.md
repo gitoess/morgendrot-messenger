@@ -297,7 +297,7 @@ Siehe ``docs/NFT-SEND-TO-CONTACT-KRITIK.md``. Orchestrierung Mint+Transfer+E2EE-
 
 ## Zustands-NFTs (Move) — Konzept 2026-11-30
 
-**Status:** **A.1 Ist (Move)** — Package `move-state-nft/` (`state_nft::state_nft`); `npm run test:move:state-nft` (5 PASS). **A.2 UI/Lab** noch nicht. Evidence-`image_data` / ImageNFT bleiben unveränderlich; `messaging` unberührt.
+**Status:** **A.1+A.2 Ist** — Move `move-state-nft/` + UI-Tab **Zustands-NFT** (`StateNftPanel`, Package-ID via LS). Evidence-`image_data` / ImageNFT unverändert; `messaging` unberührt. **Publish** der Package-ID noch manuell.
 
 **Einzeiler (User 2026-11-30 → Go A.1):** Lebende / veränderbare NFTs — Owner aktualisiert Payload/Spielstand auf **bestehender Object-ID** via `&mut` + Events. **Leitplanke:** eigenes Package (nicht ImageNFT, nicht Mailbox-Upgrade).
 
@@ -325,6 +325,6 @@ Mehrfach-Stempelkarten/Tickets mit Zähler, Wartungs-/Kilometer-Nachweise, Teil-
 
 ### Schritte
 
-1. **A.1** Move + Tests — **Ist** (`mint` / `update_state` / `update_ui` / `burn`; Caps ui≤16000, note≤512).  
-2. **A.2** (erst nach Go): schlanke Lab/Galerie-Ansicht+Edit **< 300 Zeilen**; kein Wallet im Iframe.  
-3. Publish/Package-ID erst wenn A.2 oder Live-Smoke braucht.
+1. **A.1** Move + Tests — **Ist**.  
+2. **A.2** UI — **Ist** (Evidence-Tab „Zustands-NFT“; Create/Update/View; kein Wallet im Iframe).  
+3. **Als Nächstes:** `iota client publish` → Package-ID in UI speichern → Live-Smoke Mint/Update.
