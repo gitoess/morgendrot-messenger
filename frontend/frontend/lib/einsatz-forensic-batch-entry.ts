@@ -56,7 +56,8 @@ export function messageToForensicBatchInput(m: Message): ForensicBatchMessageInp
     source:
       m.source === 'mesh' ? 'mesh' : m.source === 'telegram' ? 'telegram' : 'mailbox',
     transports: mapForensicTransports(m.transports),
-    chainPurgeKind: m.chainPurgeKind,
+    /** Core-Batch kennt kein `stealth` — lokal weglassen, Kanal bleibt via content/source. */
+    chainPurgeKind: m.chainPurgeKind === 'stealth' ? undefined : m.chainPurgeKind,
     pinnwandPost: m.pinnwandPost,
     chainTxDigest: resolveInboxMessageTxDigest(m),
     chainNonce: m.chainNonce,

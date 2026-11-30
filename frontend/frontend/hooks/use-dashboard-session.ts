@@ -329,8 +329,9 @@ export function useDashboardSession(options: UseDashboardSessionOptions) {
     if (sessionSignerSyncOpen || unlocking) return
     const pw = getVaultPasswordSession()
     if (!pw) {
-      /** Nur wenn API-Tresor klar offen — sonst normaler Login nach Poll. */
-      if (apiSnapshot?.hasKeys === true && apiSnapshot?.locked !== true) {
+      /** Nur wenn API-Tresor klar offen — sonst normaler Login nach Poll.
+       * `locked === true` ist oben schon early-return; hier reicht hasKeys. */
+      if (apiSnapshot?.hasKeys === true) {
         setSessionSignerSyncOpen(true)
       }
       return

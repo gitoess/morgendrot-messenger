@@ -229,7 +229,10 @@ function bytesFromUnknown(raw: unknown): Uint8Array | null {
   if (isUint8ArrayBytes(raw)) {
     return raw instanceof Uint8Array ? raw : new Uint8Array(raw as ArrayBufferView as Uint8Array)
   }
-  if (ArrayBuffer.isView(raw) && (raw as ArrayBufferView).BYTES_PER_ELEMENT === 1) {
+  if (
+    ArrayBuffer.isView(raw) &&
+    (raw as ArrayBufferView & { BYTES_PER_ELEMENT?: number }).BYTES_PER_ELEMENT === 1
+  ) {
     const v = raw as ArrayBufferView
     return new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength))
   }

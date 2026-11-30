@@ -30,7 +30,7 @@ export function isInboxPurgeLocalSibling(purged: Message, other: Message): boole
   return Math.abs((other.timestamp || 0) - (purged.timestamp || 0)) < 15 * 60 * 1000
 }
 
-export function collectInboxPurgeLocalSiblingIds(purged: Message, rows: Message[]): string[] {
+export function collectInboxPurgeLocalSiblingIds(purged: Message, rows: readonly Message[]): string[] {
   const ids = new Set<string>()
   for (const m of rows) {
     if (isInboxPurgeLocalSibling(purged, m)) ids.add(m.id)

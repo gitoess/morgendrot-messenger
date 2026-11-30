@@ -20,7 +20,7 @@ describe('purge-keep-local-confirm', () => {
   })
 
   it('confirmChainPurgeStart stealth', () => {
-    const c = vi.fn(() => true)
+    const c = vi.fn((_message?: string) => true)
     vi.stubGlobal('confirm', c)
     expect(confirmChainPurgeStart({ stealth: true })).toBe(true)
     expect(String(c.mock.calls[0]?.[0])).toMatch(/Tarnmodus/i)
