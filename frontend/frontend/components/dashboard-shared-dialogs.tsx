@@ -48,6 +48,8 @@ export function DashboardSharedDialogs(p: {
     onPasswordChange: (v: string) => void
     onClose: () => void
     onSync: () => void | Promise<void>
+    /** Nur nach Seed-Fehler: großer Dialog, nicht per Klick daneben. */
+    onOpenFullVault?: () => void
     /** Soft-Pause: Passwort nur zur Freigabe, Secrets bleiben im RAM. */
     softResume?: boolean
   }
@@ -150,7 +152,13 @@ export function DashboardSharedDialogs(p: {
           open={p.sessionSignerSync.open}
           onOpenChange={(open) => !open && p.sessionSignerSync?.onClose()}
         >
-          <DialogContent className="gap-4 p-5 sm:max-w-md">
+          <DialogContent
+            className="gap-4 p-5 sm:max-w-md"
+            showCloseButton={false}
+            onPointerDownOutside={(e) => e.preventDefault()}
+            onInteractOutside={(e) => e.preventDefault()}
+            onEscapeKeyDown={(e) => e.preventDefault()}
+          >
             <DialogHeader className="space-y-1 text-left">
               <DialogTitle>
                 {p.sessionSignerSync.softResume ? 'Weitersprechen' : 'Session-Signer laden'}
@@ -182,6 +190,16 @@ export function DashboardSharedDialogs(p: {
               </div>
               {p.sessionSignerSync.error ? (
                 <p className="whitespace-pre-wrap text-sm text-destructive">{p.sessionSignerSync.error}</p>
+              ) : null}
+              {p.sessionSignerSync.onOpenFullVault &&
+              /import|mnemonic|seed/i.test(p.sessionSignerSync.error) ? (
+                <button
+                  type="button"
+                  className="text-left text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                  onClick={p.sessionSignerSync.onOpenFullVault}
+                >
+                  Seed-Dialog öffnen
+                </button>
               ) : null}
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <Button type="button" variant="outline" disabled={p.sessionSignerSync.busy} onClick={p.sessionSignerSync.onClose}>

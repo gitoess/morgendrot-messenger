@@ -51,7 +51,7 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 | **Linkify** | **Nicht jetzt** | Regel + Phishing-UX; Backlog merken |
 | **H.37** Multi-Profil | **Später** | Unlock/Vault-Kern; nie parallel = großer Schnitt |
 | **H.24** Package-UI | **Später** | Expertenmodus reicht PC; Multi-Package = Inbox-Namespaces |
-| **EXE Scheibe C** (Standalone zum Verteilen) | **Ist** (2026-11-30, v12) | Production-Standalone + pruned Backend; Nutzerdaten `%APPDATA%\Morgendrot-Messenger\`; Release-Tag `exe-c-v12` (kein Binary im Git) |
+| **EXE Scheibe C** (Standalone zum Verteilen) | **Ist** (2026-12-02, v13) | Production-Standalone + pruned Backend; Nutzerdaten `%APPDATA%\Morgendrot-Messenger\`; Start prüft `127.0.0.1` und weicht aus, wenn 3341/3342 gesperrt sind; Release-Tag `exe-c-v13` (kein Binary im Git) |
 
 **Nächste PC-Arbeit:** ~~F0 + Stealth + EXE C v12 + F1 + SEC.1–4 + F2 Pakete~~ **Ist**. Weitere **F2**-Splits / CSP-Verschärfung (Nonce statt unsafe-inline) nur nach Go. Spec **`docs/STEALTH-SLOT-TAG-SPEC.md`**.
 
@@ -87,11 +87,11 @@ PC-Jetzt (#39–#46), Soft-Pause/Burn/Solo-Wizard/Visitenkarte-**Share**-MVP + *
 |---------|--------|---------------------|
 | **1 F0-Härtung** | **Ist** | `.gitignore` + `npm run check:secrets`; Templates `env/roles/*` OK; EXE-C-Bäume ignoriert |
 | **2 Stealth-Abschluss** | **Ist** | ⋯ → „Von Chain löschen“ → `purge_stealth_entry`; Sender+Empfänger; optional (kein Auto). Event bei Burn-Pref **ausgeblendet**. Wall-Clock gestrichen. |
-| **3 EXE C** | **Ist v12** | `npm run desktop:exe:c` → Portable; Bundle ohne persönliche Secrets; Edition-Caps + Gas/Mainnet; GitHub Release `exe-c-v12` (Asset, nicht Repo). |
+| **3 EXE C** | **Ist v13** | `npm run desktop:exe:c` → Portable; Bundle ohne persönliche Secrets; Edition-Caps + Gas/Mainnet; GitHub Release `exe-c-v13` (Asset, nicht Repo). |
 
 ### C · Geparkt (nach B / nicht jetzt)
 
-**H.19** Forensic · **H.21** Kurier · **M4e-Schubladen-UX** (ganz hinten) · **H.18 Codec2** · **Vault ID-Snapshot** · H.12 · H.24 · H.26 Alarmgruppe · H.30 · H.37 · C1-Default · C1 Gerätewechsel-Backup · Delayed-Upload · H.25a Outdoor · H.3 Mesh · Linkify · CSP-**Nonce**/ohne unsafe-inline (nach SEC.1 Baseline) · weitere F2-Splits (nach Go) · **Lebende NFTs Live-Smoke** (A.1+A.2+Testnet-Publish Ist: Package `0x1628…de29`; Tab Zustands-NFT; ImageNFT/messaging unberührt).
+**H.19** Forensic · **H.21** Kurier · **M4e-Schubladen-UX** (ganz hinten) · **H.18 Codec2** · **Vault ID-Snapshot** · H.12 · H.24 · H.26 Alarmgruppe · H.30 · H.37 · C1-Default · C1 Gerätewechsel-Backup · Delayed-Upload · H.25a Outdoor · H.3 Mesh · Linkify · CSP-**Nonce**/ohne unsafe-inline (nach SEC.1 Baseline) · weitere F2-Splits (nach Go) · **Lebende NFTs** (Testnet Ist: Stamm `0x1628…de29`, Aufrufe `0xcfd4…`, Tab Zustand, Fotos 48 KB; ImageNFT/messaging unberührt).
 
 ### D · Ganz hinten (User 2026-11-27 — nicht anfassen)
 

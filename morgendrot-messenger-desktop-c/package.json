@@ -12,7 +12,7 @@
     "appId": "app.morgendrot.messenger.standalone",
     "productName": "IOTA-Messenger",
     "directories": {
-      "output": "../exports/messenger-desktop-exe-c-v12"
+      "output": "../exports/messenger-desktop-exe-c-v13"
     },
     "electronLanguages": [
       "de",

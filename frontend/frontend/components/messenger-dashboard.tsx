@@ -50,7 +50,10 @@ import { TresorSessionBadge } from '@/frontend/components/chat-view-chat-header'
 import { DashboardMessengerBossHome } from '@/frontend/components/dashboard-messenger-boss-home'
 import { DashboardSharedDialogs } from '@/frontend/components/dashboard-shared-dialogs'
 import { VaultFailClosedSurface } from '@/frontend/components/vault-fail-closed-surface'
-import { shouldApplyVaultFailClosedOverlay } from '@/frontend/lib/vault-fail-closed'
+import {
+  shouldApplyVaultFailClosedOverlay,
+  shouldSuppressFullVaultForSessionSigner,
+} from '@/frontend/lib/vault-fail-closed'
 import {
   isPrivacySoftLocked,
   PRIVACY_SOFT_LOCK_CHANGED_EVENT,
@@ -407,14 +410,12 @@ function MessengerDashboardBody({
       <DashboardSharedDialogs
         locked={s.locked}
         vaultUnlockUiReady={s.statusPollAttempted}
-        preferSessionSignerSyncOnly={
-          Boolean(
-            s.statusPollAttempted &&
-              backendVaultUnlocked &&
-              !browserSignerReady &&
-              (s.sessionSignerSync.open || Boolean(vaultPwSession))
-          )
-        }
+        preferSessionSignerSyncOnly={shouldSuppressFullVaultForSessionSigner({
+          statusPollAttempted: s.statusPollAttempted,
+          backendVaultUnlocked,
+          browserSignerReady,
+          userAskedForFullUnlock: s.sessionSignerSync.allowFullVault,
+        })}
         suppressVaultUnlockForHelperSeed={s.unlock.suppressVaultUnlockForHelperSeed}
         suppressVaultUnlockForOnboardingWizard={!vaultOverWizard && onboardingWizardOpen}
         showMessengerSetupInVault={offerMessengerSetupInVault}
@@ -438,6 +439,7 @@ function MessengerDashboardBody({
           onPasswordChange: s.unlock.setPassword,
           onClose: vaultOverWizard ? returnToWizardFromVault : s.sessionSignerSync.close,
           onSync: s.sessionSignerSync.handleSync,
+          onOpenFullVault: s.sessionSignerSync.openFullVault,
           softResume: softUiPauseOnly,
         }}
         unlock={{ ...s.unlock, apiSnapshot: s.apiSnapshot }}

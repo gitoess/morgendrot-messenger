@@ -21,6 +21,25 @@ export type VaultFailClosedGateInput = {
   suppressForOnboardingWizard?: boolean
 }
 
+/**
+ * Backend-Tresor ist schon offen, im Browser fehlt nur der Signer.
+ * Dann bleibt der kurze Passwort-Dialog zuständig — auch nachdem er zu ist.
+ * Sonst legt ein Klick daneben den großen Dialog mit „Neues Profil“ frei.
+ */
+export function shouldSuppressFullVaultForSessionSigner(input: {
+  statusPollAttempted: boolean
+  backendVaultUnlocked: boolean
+  browserSignerReady: boolean
+  /** Nutzer hat nach einem Seed-Fehler ausdrücklich den großen Dialog gewählt. */
+  userAskedForFullUnlock: boolean
+}): boolean {
+  if (!input.statusPollAttempted) return false
+  if (!input.backendVaultUnlocked) return false
+  if (input.browserSignerReady) return false
+  if (input.userAskedForFullUnlock) return false
+  return true
+}
+
 /** Wann Scrim + pointer-events:none auf die Messenger-Hauptfläche. */
 export function shouldApplyVaultFailClosedOverlay(input: VaultFailClosedGateInput): boolean {
   const locked = Boolean(

@@ -144,6 +144,7 @@ export type {
 export {
   signAndExecuteTransactionWithSigner,
   isDirectChainExecutionSuccess,
+  createdObjectIdsFromExecuteResponse,
 } from './sign-and-execute'
 export type { DirectSignAndExecuteResult } from './sign-and-execute'
 export { collectGasCoinRefs, attachGasPaymentForOwner, getOwnerIotaBalanceMist } from './gas-payment'

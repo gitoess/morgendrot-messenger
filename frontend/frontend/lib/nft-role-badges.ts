@@ -49,8 +49,10 @@ export function nftRoleBadges(objectId: string): NftRoleBadge[] {
     const kind = purse?.status === 'active' ? 'Guarded' : 'Bearer'
     out.push({
       id: 'gesichert',
-      label: funded ? `Gesichert (${kind})` : `Vault (${kind}, leer)`,
-      hint: 'Token hinter NFT — orthogonal zu Leserecht/Leihe',
+      label: funded ? 'Guthaben' : 'Guthaben (leer)',
+      hint: funded
+        ? `Token hinter diesem NFT (${kind})`
+        : `Vault angelegt (${kind}), noch ohne Betrag`,
     })
   }
 
@@ -70,8 +72,8 @@ export function nftRoleBadges(objectId: string): NftRoleBadge[] {
   if (lastGate === oid) {
     out.push({
       id: 'leserecht',
-      label: 'NFT-Leserecht (zuletzt)',
-      hint: 'Zuletzt im Composer für NFT-Gate gewählt — kein exklusiver On-Chain-Lock',
+      label: 'Leserecht',
+      hint: 'Zuletzt fürs Nachrichten-Gate gewählt — kein eigenes NFT und kein Chain-Schloss',
     })
   }
 

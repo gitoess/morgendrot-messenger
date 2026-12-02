@@ -371,7 +371,7 @@ export function buildNftInfoSections(p: {
     fields,
     field('roles', 'Einsatz', p.rolesSummary, {
       copyable: false,
-      hint: 'Mehrere Rollen möglich (Leserecht, Gesichert, Verliehen, Schlüsselkarte)',
+      hint: 'Mehrere Rollen möglich (Leserecht, Guthaben, Verliehen, Schlüsselkarte)',
     })
   )
   push(fields, field('attrs', 'Attribute', p.attrsText, { copyable: false }))

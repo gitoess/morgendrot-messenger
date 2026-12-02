@@ -12,12 +12,15 @@ const { app, BrowserWindow, dialog, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+const net = require('net');
 const os = require('os');
 const { spawn, execFileSync } = require('child_process');
 const { CSP_ENFORCE } = require('../scripts/csp.cjs');
 
-const API_PORT = Number(process.env.API_PORT || 3342);
-const UI_PORT = Number(process.env.UI_PORT || 3341);
+let API_PORT = Number(process.env.API_PORT || 3342);
+let UI_PORT = Number(process.env.UI_PORT || 3341);
+/** Host, der beim Bereitschaftscheck wirklich geantwortet hat. */
+let uiReachableHost = '127.0.0.1';
 const USER_DATA_DIR_NAME = 'Morgendrot-Messenger';
 
 let backend = null;
@@ -30,6 +33,35 @@ let pollTimer = null;
 let shuttingDown = false;
 let userDataDir = '';
 let bundleRoot = '';
+let failHint = '';
+let startFailedShown = false;
+
+function noteFail(msg) {
+  const line = String(msg || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  if (!line) return;
+  dlog(line);
+  failHint = (failHint + '\n' + line).split('\n').filter(Boolean).slice(-6).join('\n');
+}
+
+function showStartFailed(extra) {
+  if (startFailedShown || uiCommitted || shuttingDown) return;
+  startFailedShown = true;
+  stopPoll();
+  dialog.showErrorBox(
+    'IOTA Messenger',
+    'Start fehlgeschlagen (UI :' +
+      UI_PORT +
+      ' / API :' +
+      API_PORT +
+      ').' +
+      (extra ? '\n' + extra : '') +
+      (failHint ? '\n\n' + failHint : '') +
+      '\nLog: ' +
+      DEBUG_LOG +
+      '\nNutzerdaten: ' +
+      userDataDir
+  );
+}
 
 function getBundleRoot() {
   if (app.isPackaged) return path.join(process.resourcesPath, 'app-bundle');
@@ -145,6 +177,65 @@ function resolveNextServer(bundle) {
   return null;
 }
 
+function canBind(port) {
+  return new Promise((resolve) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.once('error', () => resolve(false));
+    srv.listen({ port, host: '127.0.0.1', exclusive: true }, () => {
+      srv.close(() => resolve(true));
+    });
+  });
+}
+
+/** 3341/3342 sind auf manchen PCs von Windows (WSL/Hyper-V) gesperrt. Dann das nächste freie Paar. */
+async function choosePorts() {
+  const pairs = [[UI_PORT, API_PORT]];
+  for (let ui = 3351; ui <= 3451; ui += 2) pairs.push([ui, ui + 1]);
+  for (let ui = 18431; ui <= 18531; ui += 2) pairs.push([ui, ui + 1]);
+  for (const [ui, api] of pairs) {
+    if (ui === api) continue;
+    if ((await canBind(ui)) && (await canBind(api))) return { ui, api };
+  }
+  return { ui: UI_PORT, api: API_PORT };
+}
+
+function patchTextPorts(file, apiPort) {
+  if (!fs.existsSync(file)) return false;
+  const text = fs.readFileSync(file, 'utf8');
+  const next = text
+    .replaceAll('127.0.0.1:3342', '127.0.0.1:' + apiPort)
+    .replaceAll('localhost:3342', '127.0.0.1:' + apiPort);
+  if (next === text) return false;
+  fs.writeFileSync(file, next);
+  return true;
+}
+
+/** Next-Rewrite auf die API ist beim Build auf :3342 fest. Nur anfassen, wenn der Port sich ändert. */
+function retargetApiRewrite(bundle, apiPort) {
+  const serverJs = resolveNextServer(bundle);
+  const roots = [serverJs ? path.dirname(serverJs) : '', bundle].filter(Boolean);
+  const names = new Set(['routes-manifest.json', 'required-server-files.json']);
+  let changed = false;
+  const walk = (dir, depth) => {
+    if (depth > 4) return;
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (_) {
+      return;
+    }
+    for (const ent of entries) {
+      if (ent.name === 'node_modules') continue;
+      const p = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(p, depth + 1);
+      else if (names.has(ent.name) && patchTextPorts(p, apiPort)) changed = true;
+    }
+  };
+  for (const root of roots) walk(root, 0);
+  return changed;
+}
+
 function probeUrl(url, timeoutMs) {
   return new Promise((resolve) => {
     const req = http.get(url, { timeout: timeoutMs || 2000 }, (res) => {
@@ -208,8 +299,9 @@ function commitUi() {
   if (uiCommitted || uiNavigateInFlight || shuttingDown) return;
   uiNavigateInFlight = true;
   stopPoll();
-  // localhost (nicht 127.0.0.1): Next redirected sonst → loadURL Promise = ERR_ABORTED → Reload-Loop
-  const url = `http://localhost:${UI_PORT}/`;
+  // 127.0.0.1, wenn der Check dort antwortet. localhost ist auf manchen PCs nur IPv6 (::1),
+  // Next lauscht aber auf 127.0.0.1 — dann wäre die UI oben, die Prüfung aber rot.
+  const url = `http://${uiReachableHost}:${UI_PORT}/`;
   if (!mainWindow || mainWindow.isDestroyed()) showLoadingWindow();
   dlog('commitUi → ' + url);
   const win = mainWindow;
@@ -303,9 +395,12 @@ function startBackend() {
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  backend.stdout.on('data', (b) => dlog('api ' + String(b).slice(0, 400)));
-  backend.stderr.on('data', (b) => dlog('api-err ' + String(b).slice(0, 400)));
-  backend.on('exit', (code) => dlog('api exit ' + code));
+  backend.stdout.on('data', (b) => noteFail('api ' + String(b).slice(0, 400)));
+  backend.stderr.on('data', (b) => noteFail('api-err ' + String(b).slice(0, 400)));
+  backend.on('exit', (code) => {
+    noteFail('api exit ' + code);
+    if (code) showStartFailed('Die API ist sofort beendet.');
+  });
 }
 
 function startNext() {
@@ -319,9 +414,12 @@ function startNext() {
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  nextProc.stdout.on('data', (b) => dlog('next ' + String(b).slice(0, 400)));
-  nextProc.stderr.on('data', (b) => dlog('next-err ' + String(b).slice(0, 400)));
-  nextProc.on('exit', (code) => dlog('next exit ' + code));
+  nextProc.stdout.on('data', (b) => noteFail('next ' + String(b).slice(0, 400)));
+  nextProc.stderr.on('data', (b) => noteFail('next-err ' + String(b).slice(0, 400)));
+  nextProc.on('exit', (code) => {
+    noteFail('next exit ' + code);
+    if (code) showStartFailed('Die Oberfläche ist sofort beendet.');
+  });
 }
 
 function startReadyPoll() {
@@ -333,10 +431,13 @@ function startReadyPoll() {
       return;
     }
     tries++;
-    const [uiUp, apiUp] = await Promise.all([
-      probeUrl(`http://localhost:${UI_PORT}/`, 1200),
-      probeUrl(`http://127.0.0.1:${API_PORT}/api/status`, 1200),
-    ]);
+    const uiOnV4 = await probeUrl(`http://127.0.0.1:${UI_PORT}/`, 1200);
+    const uiOnLocal = uiOnV4 ? false : await probeUrl(`http://localhost:${UI_PORT}/`, 1200);
+    const uiUp = uiOnV4 || uiOnLocal;
+    if (uiUp) uiReachableHost = uiOnV4 ? '127.0.0.1' : 'localhost';
+    const apiUp =
+      (await probeUrl(`http://127.0.0.1:${API_PORT}/api/status`, 1200)) ||
+      (await probeUrl(`http://localhost:${API_PORT}/api/status`, 1200));
     if (tries === 1 || tries % 10 === 0) {
       dlog('poll try=' + tries + ' ui=' + uiUp + ' api=' + apiUp);
     }
@@ -345,18 +446,7 @@ function startReadyPoll() {
       return commitUi();
     }
     if (tries > 90) {
-      stopPoll();
-      dialog.showErrorBox(
-        'IOTA Messenger',
-        'Start fehlgeschlagen (UI :' +
-          UI_PORT +
-          ' / API :' +
-          API_PORT +
-          ').\nLog: ' +
-          DEBUG_LOG +
-          '\nNutzerdaten: ' +
-          userDataDir
-      );
+      showStartFailed('Nach 45 Sekunden keine Antwort. Oft ist localhost nur IPv6, oder der Port ist belegt.');
     }
   }, 500);
 }
@@ -386,7 +476,7 @@ if (!gotLock) {
       mainWindow.focus();
     }
   });
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     installCspEnforce();
     bundleRoot = getBundleRoot();
     if (!fs.existsSync(bundleRoot)) {
@@ -402,7 +492,44 @@ if (!gotLock) {
       );
       return app.quit();
     }
-    dlog('ready bundle=' + bundleRoot + ' userData=' + userDataDir);
+    const ports = await choosePorts();
+    UI_PORT = ports.ui;
+    API_PORT = ports.api;
+    if (ports.ui !== 3341 || ports.api !== 3342) {
+      dlog('ports moved ui=' + ports.ui + ' api=' + ports.api);
+      let patched = false;
+      try {
+        patched = retargetApiRewrite(bundleRoot, ports.api);
+      } catch (err) {
+        dlog('rewrite patch failed: ' + (err && err.message ? err.message : String(err)));
+      }
+      try {
+        const envPath = path.join(userDataDir, '.env');
+        if (fs.existsSync(envPath)) {
+          let text = fs.readFileSync(envPath, 'utf8');
+          for (const [k, v] of [
+            ['API_PORT', String(ports.api)],
+            ['UI_PORT', String(ports.ui)],
+          ]) {
+            const re = new RegExp('^' + k + '=.*$', 'm');
+            if (re.test(text)) text = text.replace(re, k + '=' + v);
+            else text += '\n' + k + '=' + v;
+          }
+          fs.writeFileSync(envPath, text);
+        }
+      } catch (err) {
+        dlog('env port pin failed: ' + (err && err.message ? err.message : String(err)));
+      }
+      if (!patched) {
+        dialog.showErrorBox(
+          'IOTA Messenger',
+          'Die Ports 3341 und 3342 sind auf diesem PC blockiert (häufig Windows, WSL oder Hyper-V), und ein Ausweich-Port ließ sich nicht eintragen.\nLog: ' +
+            DEBUG_LOG
+        );
+        return app.quit();
+      }
+    }
+    dlog('ready bundle=' + bundleRoot + ' userData=' + userDataDir + ' ui=' + UI_PORT + ' api=' + API_PORT);
     showLoadingWindow();
     try {
       startBackend();

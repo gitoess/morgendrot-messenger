@@ -297,7 +297,7 @@ Siehe ``docs/NFT-SEND-TO-CONTACT-KRITIK.md``. Orchestrierung Mint+Transfer+E2EE-
 
 ## Zustands-NFTs (Move) — Konzept 2026-11-30
 
-**Status:** **A.1+A.2 Ist** — Move `move-state-nft/` + UI-Tab **Zustands-NFT** (`StateNftPanel`, Package-ID via LS). Evidence-`image_data` / ImageNFT unverändert; `messaging` unberührt. **Publish** der Package-ID noch manuell.
+**Status:** **A.1+A.2+Testnet Ist** (2026-12-02) — Move `move-state-nft/` + Mint-Haken „Als Zustands-NFT“ + Tab **Zustand** (`StateNftPanel`). Stamm `0x1628…`, Aufrufe auf Call-Package `0xcfd4…` (`append_ui`). Evidence-ImageNFT bleibt bei 16 KB; `messaging` unberührt. Fotos im Minter auf 48 KB, damit eine Änderung nicht noch einmal mehrere IOTA kostet.
 
 **Einzeiler (User 2026-11-30 → Go A.1):** Lebende / veränderbare NFTs — Owner aktualisiert Payload/Spielstand auf **bestehender Object-ID** via `&mut` + Events. **Leitplanke:** eigenes Package (nicht ImageNFT, nicht Mailbox-Upgrade).
 
@@ -319,7 +319,7 @@ Mehrfach-Stempelkarten/Tickets mit Zähler, Wartungs-/Kilometer-Nachweise, Teil-
 
 ### Storage
 
-- `ui_bytes` (HTML/SVG) ≤ Pure-Arg-Cap (~16 000 B), wie ImageNFT.
+- `ui_bytes`: ein Aufruf ≤ 16 000 B, gespeichert bis 200 000 B über `append_ui` auf dem Call-Package.
 - Kompakter State: `state_value: u64`, `status_code: u8`, `note: vector<u8>` ≤ 512 B — **keine** unbegrenzten Historie-Vektoren; Historie = Events.
 - Neuer StructType **neben** ImageNFT (Galerie-Query erweitern), nicht ImageNFT umbauen.
 
@@ -327,4 +327,27 @@ Mehrfach-Stempelkarten/Tickets mit Zähler, Wartungs-/Kilometer-Nachweise, Teil-
 
 1. **A.1** Move + Tests — **Ist**.  
 2. **A.2** UI — **Ist** (Evidence-Tab „Zustands-NFT“; Create/Update/View; kein Wallet im Iframe).  
-3. **Testnet-Publish Ist** — Package `0x162888ee4910b1ec9ca9adb84414fa868725981f77a45fd7fec15745d219de29` (Default in App). **Als Nächstes:** Live-Smoke Mint/Update im Tab.
+3. **Testnet Ist** — Stamm (Objekt-Typ) `0x162888ee4910b1ec9ca9adb84414fa868725981f77a45fd7fec15745d219de29`. Aufrufe (`mint`, `append_ui`, `burn`) auf Call-Package `0xcfd4222d740c5978e524e1899cae92ffa9f7a8424e763f8c02b97caa2e702834`.
+
+### Große HTML-Karte (60–150 KB) — Testnet Ist, kein Handy-Ausbau
+
+**Stand 2026-12-02.** Testnet-Upgrade ist live. Call-Package `0xcfd4222d…` (Version 2, `append_ui`). Stamm-Typ bleibt `0x1628…`. Datei bis 16 000 B direkt, darüber bis 199 955 B (Rahmen 45 B, gespeichert max. 200 000 B). Fotos werden auf 48 KB gelegt. Nicht als Handy-Thema vor L1–L5 weiter ausbauen.
+
+**Idee:** ein Haupt-NFT, 8–10 Chunks à ≤ 15 KB als `dynamic_field`, SHA-256 über das Ganze. Keine zehn einzeln versendbaren NFTs.
+
+**Was daran stimmt**
+
+- Zehn AddressOwner-NFTs kann der Besitzer einzeln wegschicken. Dynamic Fields gehören dem Elternobjekt, nicht der Adresse. Chunk 3 ist kein eigenes Wallet-Objekt.
+- Ein einzelnes Move-Objekt darf bis **250 KB** Inhalt (`max_move_object_size`). 150 KB HTML sind als Objekt erlaubt. Das 16-KB-Cap ist das **Pure-Argument** beim Reinschieben, nicht die Objektgröße.
+- SHA-256 über eine feste Reihenfolge (Index, Länge, Bytes) zeigt dem Viewer, ob die gelesenen Stücke zum Digest im Haupt-NFT passen.
+
+**Wo die Idee bricht**
+
+- **Eine PTB ist max. 128 KB** (`max_tx_size_bytes`), Pure-Argument **unter** 16 KB (`max_pure_argument_size`, strikt `< 16384`). 10 × 15 KB sind schon 150 KB Nutzlast und passen **nicht in eine Transaktion**. Mindestens zwei TXs. Bricht die zweite ab, ist der Stand unvollständig: Viewer zeigt nichts, solange der Digest nicht passt. Der Digest wird in derselben TX geschrieben wie das letzte Stück.
+- `getDynamicFields` liefert bei 10 Feldern **eine** Seite, aber nicht die Bytes. Die Werte brauchen `multiGetObjects` oder einen Aufruf pro Chunk. Ein lügender Fullnode kann Eltern-Digest und Chunks gemeinsam fälschen. Der Hash prüft die Zusammensetzung, nicht den RPC.
+- Der Hash ist kein Autorenbeweis und keine Verschlüsselung. Wer das Elternobjekt schreiben darf, setzt Chunks und Digest zusammen neu. `remove` im Modul nicht öffentlich machen, sonst zerlegt der Besitzer die Karte doch.
+- Einfacher als zehn Felder, wenn nichts einzeln ersetzt werden muss: **ein** `vector<u8>` im selben Objekt, in zwei TXs per Append gefüllt. Ein `getObject`, kein Feld-Fan-out. Dynamic Fields lohnen sich erst für den Tausch eines 15-KB-Stücks ohne das ganze Objekt neu zu schreiben.
+
+**Speicher:** Protokollquelle `storage_gas_price` 76 pro Byte, refundierbar beim Löschen. 150 KB liegen in der Größenordnung von etwa einem Hundertstel IOTA, kein Grund für oder gegen den Bau. Live-Config kann abweichen.
+
+**Sandbox:** 120 KB HTML sind nicht unsicherer als 16 KB. Grenze bleibt `iframe sandbox="allow-scripts"` **ohne** `allow-same-origin`. CSP Enforce der App schützt die Messenger-Seiten; sie ist kein Freifahrtschein, das Iframe zu öffnen. Kein Wallet und keine Signatur im Iframe. Eine Karte, die Kacheln nachlädt, darf dafür die Sandbox nicht aufweichen.

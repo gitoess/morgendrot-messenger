@@ -20,7 +20,7 @@ export const ALL_EVIDENCE_MODES: { id: EvidenceImageViewerMode; label: string }[
   { id: 'mint', label: 'Minten' },
   { id: 'guthaben', label: 'NFT gesichert' },
   { id: 'zeitkapsel', label: 'Verleihen / Zurückholen' },
-  { id: 'zustand', label: 'Zustands-NFT' },
+  { id: 'zustand', label: 'Zustand' },
 ]
 
 export const BROWSE_MODE_IDS: readonly EvidenceImageViewerMode[] = [

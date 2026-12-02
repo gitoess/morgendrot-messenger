@@ -20,7 +20,11 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { decryptEvidenceImageBytes } from '@/frontend/lib/evidence-image-crypto'
+import {
+  decryptEvidenceImageBytes,
+  encryptEvidenceImageBytes,
+  generateEvidenceImageSharePassphrase,
+} from '@/frontend/lib/evidence-image-crypto'
 import { mintEvidenceImageNft } from '@/frontend/lib/evidence-image-mint'
 import {
   burnEvidenceImageNft,
@@ -37,6 +41,7 @@ import {
   syncNftSpendPolicyFromAttrs,
 } from '@/frontend/lib/nft-spend-policy-local-store'
 import { nftRoleBadgeLabels } from '@/frontend/lib/nft-role-badges'
+import { groupNftGalleryItems } from '@/frontend/lib/nft-gallery-groups'
 import {
   nftVaultHandoffToQrDataUrl,
   preferOfflineHandoffText,
@@ -64,6 +69,10 @@ import {
 import { MessengerNftInfoPanel } from '@/frontend/components/messenger-nft-info-panel'
 import { NftCardToolsSection } from '@/frontend/components/nft-card-tools-section'
 import { StateNftPanel } from '@/frontend/components/state-nft-panel'
+import { burnStateNft, mintStateNftChunked } from '@/frontend/lib/state-nft-actions'
+import { STATE_UI_PAYLOAD_MAX } from '@/frontend/lib/state-nft-blob'
+import { prepareStateNftRaster } from '@/frontend/lib/state-nft-photo'
+import { serializeStateNftPayload, emptyPayload } from '@/frontend/lib/state-nft-payload'
 import { NftTimeLeasePanel } from '@/frontend/components/nft-time-lease-panel'
 import { countOpenNftTimeLeases } from '@/frontend/components/nft-time-lease-reclaim-hub'
 import { requestNftVaultBalanceRefresh } from '@/frontend/components/dashboard-nft-secured-balances'
@@ -247,6 +256,8 @@ export function ChatViewEvidenceImageViewerButton(p?: {
   const [leasePreferredOid, setLeasePreferredOid] = useState(
     () => (p?.preferredObjectId || '').trim().toLowerCase()
   )
+  /** Galerie → Tab Zustand: Object-ID vorauswählen. */
+  const [zustandPreferredOid, setZustandPreferredOid] = useState('')
   /** Galerie: Leihe-Panel unter einer Karte aufklappen. */
   const [galleryLeaseOid, setGalleryLeaseOid] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -266,6 +277,7 @@ export function ChatViewEvidenceImageViewerButton(p?: {
   const [ownerAddress, setOwnerAddress] = useState('')
   /** Galerie: Name/Object-ID filtern (23+ NFTs sonst „verschwunden“ weiter unten). */
   const [galleryFilter, setGalleryFilter] = useState('')
+  const [galleryGroupPick, setGalleryGroupPick] = useState<Record<string, string>>({})
 
   const [mintName, setMintName] = useState('MORGENDROT Evidence')
   const [mintDesc, setMintDesc] = useState('')
@@ -273,10 +285,13 @@ export function ChatViewEvidenceImageViewerButton(p?: {
   const [mintContentType, setMintContentType] = useState('image/jpeg')
   const [mintLocalPreviewUrl, setMintLocalPreviewUrl] = useState<string | null>(null)
   const [mintAttrs, setMintAttrs] = useState<EvidenceAttrPair[]>([])
-  const [mintEncrypt, setMintEncrypt] = useState(true)
+  const [mintEncrypt, setMintEncrypt] = useState(false)
   /** Gleiche Datei mehrfach minten (1–100). */
   const [mintCount, setMintCount] = useState(1)
   const [mintFile, setMintFile] = useState<File | null>(null)
+  /** true = Minten legt ein Zustands-NFT an (Felder später unter Zustand). */
+  const [mintAsState, setMintAsState] = useState(false)
+  const [lastMintWasState, setLastMintWasState] = useState(false)
   /** Optionales Galerie-/UI-Vorschaubild (JPEG/PNG/WebP/GIF). On-chain nur ein `image_data` — siehe Mint-Hinweis. */
   const [mintCoverFile, setMintCoverFile] = useState<File | null>(null)
   const [mintCoverPreviewUrl, setMintCoverPreviewUrl] = useState<string | null>(null)
@@ -287,12 +302,13 @@ export function ChatViewEvidenceImageViewerButton(p?: {
   const [mintShareWire, setMintShareWire] = useState('')
   const closeResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [sharePassphrase, setSharePassphrase] = useState('')
+  const [showMintPass, setShowMintPass] = useState(false)
   const [mintDigest, setMintDigest] = useState('')
   /** P2: Mint-Passphrase an Schlüsselkarte/Slot */
   const [mintKeycardOid, setMintKeycardOid] = useState('')
   const [mintKeycardSlot, setMintKeycardSlot] = useState('img')
   /** Nach Mint: dieses NFT selbst als Schlüsselkarte speichern (Passphrase → Vault). */
-  const [mintRememberAsKeycard, setMintRememberAsKeycard] = useState(true)
+  const [mintRememberAsKeycard, setMintRememberAsKeycard] = useState(false)
   const [lastMintObjectId, setLastMintObjectId] = useState('')
   const [gallerySlotId, setGallerySlotId] = useState('default')
   const [keycardTick, setKeycardTick] = useState(0)
@@ -348,6 +364,8 @@ export function ChatViewEvidenceImageViewerButton(p?: {
       return name.includes(q) || cls.includes(q) || oid.includes(q.replace(/^0x/, '')) || oid.includes(q)
     })
   }, [ownerItems, galleryFilter])
+
+  const galleryGroups = useMemo(() => groupNftGalleryItems(visibleOwnerItems), [visibleOwnerItems])
 
   const [wireCandidates, setWireCandidates] = useState<InboxWireImageCandidate[]>([])
   const [wireRows, setWireRows] = useState<InboxWireImageRow[]>([])
@@ -1033,9 +1051,111 @@ export function ChatViewEvidenceImageViewerButton(p?: {
     setError('')
     setInfo(count > 1 ? `Minte 1/${count}…` : '')
     setSharePassphrase('')
+    setShowMintPass(false)
     setMintShareWire('')
     setMintDigest('')
     try {
+      if (mintAsState) {
+        setLastMintWasState(true)
+        const ct = guessEvidenceMintContentType(mintFile)
+        if (
+          ct === 'text/plain' ||
+          ct === 'text/markdown' ||
+          ct === 'application/json' ||
+          ct === 'text/vnd.abc'
+        ) {
+          setError('Zustands-NFT: die Datei ist die Vorschau (Bild, SVG oder HTML). Den Text änderst du danach unter Zustand auf dem NFT.')
+          return
+        }
+        const raw = new Uint8Array(await mintFile.arrayBuffer())
+        let uiBytes = raw
+        let storedMime = ct
+        let fitNote = ''
+        if (isEvidenceRasterImageMime(ct)) {
+          try {
+            const prep = await prepareStateNftRaster(raw, ct)
+            uiBytes = prep.bytes
+            storedMime = prep.contentType
+            if (prep.resized) fitNote = ' Foto als WebP angepasst.'
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e))
+            return
+          }
+        } else if (isEvidenceLabPayloadMime(ct) || ct === 'image/svg+xml' || ct.startsWith('text/')) {
+          if (raw.length > STATE_UI_PAYLOAD_MAX) {
+            setError(`Zustands-NFT zu groß (${raw.length} B, max. ${STATE_UI_PAYLOAD_MAX}).`)
+            return
+          }
+        } else {
+          setError('Zustands-NFT nimmt PNG, JPEG, WebP, GIF, SVG oder HTML.')
+          return
+        }
+        let sharePass = ''
+        if (mintEncrypt) {
+          sharePass = generateEvidenceImageSharePassphrase()
+          uiBytes = (await encryptEvidenceImageBytes(uiBytes, sharePass, storedMime)).blob
+          setSharePassphrase(sharePass)
+        }
+        const note = serializeStateNftPayload(emptyPayload())
+        let lastId = ''
+        let lastDigest = ''
+        for (let i = 0; i < count; i++) {
+          if (count > 1) setInfo(`Minte ${i + 1}/${count}…`)
+          const name = count > 1 ? `${mintName.trim()} #${i + 1}` : mintName.trim()
+          const one = await mintStateNftChunked({
+            kind: 'fields',
+            name,
+            stateValue: 0,
+            statusCode: 0,
+            note,
+            uiBytes,
+            onPiece: (piece, pieces) => {
+              if (pieces < 2) return
+              const series = count > 1 ? ` NFT ${i + 1}/${count}.` : ''
+              setInfo(`Stück ${piece}/${pieces} — im Wallet bestätigen.${series}`)
+            },
+          })
+          if (!one.ok) {
+            setError(count > 1 ? `Abbruch bei ${i + 1}/${count}: ${one.error}` : one.error)
+            return
+          }
+          lastDigest = one.digest
+          if (one.objectId) {
+            lastId = one.objectId
+            setLastMintObjectId(one.objectId)
+            setZustandPreferredOid(one.objectId)
+            recordNftActivity({ kind: 'mint', objectId: one.objectId, digest: one.digest, label: name })
+            try {
+              writeNftOwnedSnapshot([...readNftOwnedSnapshot(), one.objectId])
+            } catch {
+              /* ignore */
+            }
+          }
+          setMintDigest(one.digest)
+        }
+        if (sharePass && lastId) {
+          try {
+            setMintShareWire(
+              packNftShareV1Wire({
+                objectId: lastId,
+                passphrase: sharePass,
+                contentType: storedMime,
+                name: mintName.trim() || undefined,
+              })
+            )
+          } catch {
+            setMintShareWire('')
+          }
+        }
+        const encNote = sharePass ? ' Passphrase steht unten — ohne sie ist die Karte nicht lesbar.' : ''
+        setInfo(
+          lastId
+            ? `Zustands-NFT gemintet.${count > 1 ? ` Serie: ${count}.` : ''}${fitNote}${encNote} Object-ID ${lastId.slice(0, 12)}… — Zeilen unter Zustand auf der Karte ändern.`
+            : `Mint-TX ok (${lastDigest.slice(0, 12)}…), Object-ID noch nicht lesbar. Gleich „Meine laden“ unter Zustand.`
+        )
+        return
+      }
+      setLastMintWasState(false)
       const sourceFile = useCoverOnChain && mintCoverFile ? mintCoverFile : mintFile
       const sourceCt = useCoverOnChain
         ? guessEvidenceMintContentType(mintCoverFile!)
@@ -1224,6 +1344,7 @@ export function ChatViewEvidenceImageViewerButton(p?: {
     mintKeycardOid,
     mintKeycardSlot,
     mintRememberAsKeycard,
+    mintAsState,
     onLoadOwnerPage,
     showDecrypted,
   ])
@@ -1719,7 +1840,10 @@ export function ChatViewEvidenceImageViewerButton(p?: {
 
         <div className="min-h-[min(52vh,28rem)] flex-1 overflow-y-auto pt-3">
           {mode === 'zustand' ? (
-            <StateNftPanel disabled={busy} preferredObjectId={p?.preferredObjectId} />
+            <StateNftPanel
+              disabled={busy}
+              preferredObjectId={zustandPreferredOid || p?.preferredObjectId}
+            />
           ) : mode === 'guthaben' || mode === 'zeitkapsel' ? (
             <NftCardToolsSection
               tool={mode}
@@ -2029,13 +2153,32 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                 <input
                   type="checkbox"
                   className="mt-0.5"
+                  checked={mintAsState}
+                  onChange={(e) => {
+                    setMintAsState(e.target.checked)
+                    if (e.target.checked) setMintEncrypt(false)
+                  }}
+                />
+                <span>
+                  <span className="font-medium">Als Zustands-NFT minten</span>
+                  <span className="mt-0.5 block text-[10px] text-muted-foreground">
+                    Dieselbe Datei und derselbe Name. Die Zeilen änderst du danach unter Zustand direkt auf der Karte.
+                    Über 16 KB schreibt jedes Stück eine eigene Wallet-Bestätigung. Verschlüsseln bleibt aus, bis du es anhakt.
+                  </span>
+                </span>
+              </label>
+
+              <label className="flex items-start gap-2 rounded-md border border-border/70 bg-muted/10 px-2.5 py-2 text-sm text-foreground">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
                   checked={mintEncrypt}
                   onChange={(e) => setMintEncrypt(e.target.checked)}
                 />
                 <span>
                   <span className="font-medium">3. Verschlüsseln (MORGIMGE1)</span>
                   <span className="mt-0.5 block text-[10px] text-muted-foreground">
-                    Empfohlen. Klartext nur mit Passphrase — Share-Wire nach dem Mint.
+                    Aus: die Datei ist on-chain für jeden lesbar. An: nur mit der Passphrase, die du selbst weitergibst. Der Handshake bekommt sie nicht von allein.
                   </span>
                 </span>
               </label>
@@ -2051,6 +2194,10 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     Minte…
                   </>
+                ) : mintAsState && mintCount > 1 ? (
+                  `4. ${mintCount} Zustands-NFTs minten`
+                ) : mintAsState ? (
+                  '4. Zustands-NFT minten'
                 ) : mintCount > 1 ? (
                   `4. ${mintCount} ImageNFTs minten`
                 ) : (
@@ -2074,6 +2221,19 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                         showInfoButton
                       />
                       <div className="flex flex-wrap gap-2">
+                        {lastMintWasState ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => {
+                              setZustandPreferredOid(lastMintObjectId)
+                              setMode('zustand')
+                            }}
+                          >
+                            Zeilen unter Zustand ändern
+                          </Button>
+                        ) : null}
                         <Button
                           type="button"
                           size="sm"
@@ -2229,20 +2389,37 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                         </div>
                       ) : (
                         <p className="text-[10px] text-amber-200/90">
-                          Noch kein Wire (Object-ID fehlt) — Galerie aktualisieren; Passphrase lokal gemerkt.
+                          {lastMintObjectId
+                            ? 'Passphrase ist da. Der Share-Wire konnte nicht gebaut werden.'
+                            : 'Noch kein Wire (Object-ID fehlt) — Galerie aktualisieren; Passphrase lokal gemerkt.'}
                         </p>
                       )}
                       <div className="space-y-1">
                         <Label>Passphrase</Label>
-                        <Input readOnly value={sharePassphrase} className="font-mono text-xs" type="password" />
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => void copyTextSafe(sharePassphrase)}
-                        >
-                          Passphrase kopieren
-                        </Button>
+                        <Input
+                          readOnly
+                          value={sharePassphrase}
+                          className="font-mono text-xs"
+                          type={showMintPass ? 'text' : 'password'}
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => void copyTextSafe(sharePassphrase)}
+                          >
+                            Passphrase kopieren
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setShowMintPass((v) => !v)}
+                          >
+                            {showMintPass ? 'Passphrase verbergen' : 'Passphrase anzeigen'}
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   ) : mintDigest ? (
@@ -2431,7 +2608,10 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                     />
                     <span>
                       Als Schlüsselkarte merken
-                      {mintEncrypt ? ' (Passphrase + Object-ID lokal)' : ' (Object-ID lokal)'}
+                      <span className="mt-0.5 block font-normal text-muted-foreground">
+                        Nur dieses Gerät: Passphrase und Object-ID, damit Zeitkapsel und verschlüsselte
+                        NFTs sie wiederfinden. Kein Extra-Recht auf der Chain. Aus, solange du es nicht brauchst.
+                      </span>
                     </span>
                   </label>
                   {mintEncrypt && listNftKeycards().length > 0 ? (
@@ -2950,9 +3130,14 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                         disabled={busy}
                         onClick={() => {
                           void (async () => {
+                            const stateNft =
+                              meta.classification === 'zustand' ||
+                              /::state_nft::statenft$/i.test(meta.match?.typeString || '')
                             if (
                               !window.confirm(
-                                'ImageNFT unwiderruflich vernichten (burn)? Storage-Rebate kommt zurück.'
+                                stateNft
+                                  ? 'Zustands-NFT unwiderruflich vernichten? Storage-Rebate kommt zurück.'
+                                  : 'ImageNFT unwiderruflich vernichten (burn)? Storage-Rebate kommt zurück.'
                               )
                             ) {
                               return
@@ -2961,7 +3146,9 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                             setError('')
                             try {
                               const oid = meta.objectId!
-                              const r = await burnEvidenceImageNft({ objectId: oid })
+                              const r = stateNft
+                                ? await burnStateNft(oid)
+                                : await burnEvidenceImageNft({ objectId: oid })
                               if (!r.ok) {
                                 setError(r.error)
                                 return
@@ -2989,12 +3176,10 @@ export function ChatViewEvidenceImageViewerButton(p?: {
               {ownerItems.length > 0 ? (
                 <div className="space-y-1.5">
                   <Label htmlFor="gallery-filter" className="text-[11px]">
-                    Galerie filtern ({ownerItems.length} NFT
-                    {ownerItems.length === 1 ? '' : 's'}
-                    {galleryFilter.trim()
-                      ? ` · ${visibleOwnerItems.length} Treffer`
-                      : ''}
-                    )
+                    Galerie filtern ({galleryGroups.length}{' '}
+                    {galleryGroups.length === 1 ? 'Ansicht' : 'Ansichten'}
+                    {ownerItems.length !== galleryGroups.length ? ` · ${ownerItems.length} NFTs` : ''}
+                    {galleryFilter.trim() ? ` · ${visibleOwnerItems.length} Treffer` : ''})
                   </Label>
                   <Input
                     id="gallery-filter"
@@ -3046,19 +3231,22 @@ export function ChatViewEvidenceImageViewerButton(p?: {
               ) : null}
               {visibleOwnerItems.length > 0 ? (
                 <ul className="grid grid-cols-1 gap-2">
-                  {visibleOwnerItems.map((it) => {
+                  {galleryGroups.map((group) => {
+                    const it =
+                      group.items.find((x) => x.objectId === galleryGroupPick[group.key]) || group.items[0]
                     const storedPass =
                       it.rememberedPass ||
                       lookupEvidencePassphrase({ objectId: it.objectId, allowDefault: false }) ||
                       ''
                     const displayName =
-                      (
-                        galleryLocalNoteByOid[it.objectId] ||
-                        getNftKeycard(it.objectId)?.label ||
-                        it.name ||
-                        ''
-                      ).trim() ||
-                      (it.source === 'url' ? 'URL-NFT' : 'ImageNFT')
+                      group.items.length > 1
+                        ? group.title
+                        : (
+                            galleryLocalNoteByOid[it.objectId] ||
+                            getNftKeycard(it.objectId)?.label ||
+                            it.name ||
+                            ''
+                          ).trim() || group.title
                     const badges = [
                       ...nftRoleBadgeLabels(it.objectId),
                       ...nftSpendPolicyBadgeParts(it.objectId, it.attrs),
@@ -3075,7 +3263,7 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                       meta!.objectId!.toLowerCase() === it.objectId.toLowerCase()
                     return (
                     <li
-                      key={it.objectId}
+                      key={group.key}
                       className={`rounded-md border p-2.5 ${
                         isActivePreview
                           ? 'border-emerald-700/50 bg-emerald-950/15'
@@ -3086,8 +3274,13 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                         <button
                           type="button"
                           className="shrink-0"
-                          title="Auswahl oben zeigen (Vorschau)"
+                          title={it.classification === 'zustand' ? 'Felder auf dem NFT bearbeiten' : 'Auswahl oben zeigen (Vorschau)'}
                           onClick={() => {
+                            if (it.classification === 'zustand') {
+                              setZustandPreferredOid(it.objectId)
+                              setMode('zustand')
+                              return
+                            }
                             void (async () => {
                               setBusy(true)
                               setError('')
@@ -3135,10 +3328,31 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                             {displayName}
                           </p>
                           <p className="truncate text-[10px] text-muted-foreground">
-                            {[it.classification, previewMime || null, `${it.objectId.slice(0, 10)}…`]
+                            {[
+                              group.kindLabel,
+                              group.items.length > 1 ? `×${group.items.length}` : null,
+                              previewMime || null,
+                              `${it.objectId.slice(0, 10)}…`,
+                            ]
                               .filter(Boolean)
                               .join(' · ')}
                           </p>
+                          {group.items.length > 1 ? (
+                            <select
+                              className="mt-1 h-7 w-full max-w-xs rounded-md border border-input bg-background px-1.5 text-[10px]"
+                              value={it.objectId}
+                              aria-label={`${displayName}, Stück wählen`}
+                              onChange={(e) =>
+                                setGalleryGroupPick((prev) => ({ ...prev, [group.key]: e.target.value }))
+                              }
+                            >
+                              {group.items.map((member) => (
+                                <option key={member.objectId} value={member.objectId}>
+                                  {(member.name || group.title) + ' · ' + member.objectId.slice(0, 10) + '…'}
+                                </option>
+                              ))}
+                            </select>
+                          ) : null}
                           {badges.length ? (
                             <p className="text-[10px] text-sky-100/90">{badges.join(' · ')}</p>
                           ) : null}
@@ -3156,6 +3370,20 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                           variant="button"
                           className="shrink-0"
                         />
+                        {it.classification === 'zustand' ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            className="h-7 shrink-0 text-[11px]"
+                            onClick={() => {
+                              setZustandPreferredOid(it.objectId)
+                              setMode('zustand')
+                            }}
+                          >
+                            Felder
+                          </Button>
+                        ) : null}
                       </div>
 
                       {it.needsPassphrase ? (
@@ -3596,9 +3824,14 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                               disabled={busy}
                               onClick={() => {
                                 void (async () => {
+                                  const stateNft =
+                                    it.classification === 'zustand' ||
+                                    /::state_nft::statenft$/i.test(it.match?.typeString || '')
                                   if (
                                     !window.confirm(
-                                      'ImageNFT unwiderruflich vernichten (burn)? Storage-Rebate kommt zurück.'
+                                      stateNft
+                                        ? 'Zustands-NFT unwiderruflich vernichten? Storage-Rebate kommt zurück.'
+                                        : 'ImageNFT unwiderruflich vernichten (burn)? Storage-Rebate kommt zurück.'
                                     )
                                   ) {
                                     return
@@ -3606,7 +3839,9 @@ export function ChatViewEvidenceImageViewerButton(p?: {
                                   setBusy(true)
                                   setError('')
                                   try {
-                                    const r = await burnEvidenceImageNft({ objectId: it.objectId })
+                                    const r = stateNft
+                                      ? await burnStateNft(it.objectId)
+                                      : await burnEvidenceImageNft({ objectId: it.objectId })
                                     if (!r.ok) {
                                       setError(r.error)
                                       return

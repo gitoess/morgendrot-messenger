@@ -3,11 +3,12 @@ name = "state_nft"
 version = "0.0.1"
 # Variante A — lebende Zustands-NFTs (eigenes Package).
 # ImageNFT (morgendrot_nft) und messaging (move-test) bleiben unberührt.
-# Testnet publish 2026-11-30.
-published-at = "0x162888ee4910b1ec9ca9adb84414fa868725981f77a45fd7fec15745d219de29"
+# Testnet-Stamm 2026-11-30. Upgrade verlangt Adresse 0x0; published-at ist die letzte Call-Version.
+# Objekt-Typ bleibt der Stamm. Nach einem Upgrade published-at auf die neue Call-ID setzen.
+published-at = "0xcfd4222d740c5978e524e1899cae92ffa9f7a8424e763f8c02b97caa2e702834"
 
 [dependencies]
 Iota = { git = "https://github.com/iotaledger/iota.git", subdir = "crates/iota-framework/packages/iota-framework", rev = "testnet" }
 
 [addresses]
-state_nft = "0x162888ee4910b1ec9ca9adb84414fa868725981f77a45fd7fec15745d219de29"
+state_nft = "0x0"

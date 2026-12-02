@@ -40,6 +40,6 @@ describe('nftRoleBadges', () => {
     expect(ids).toContain('gesichert')
     expect(ids).toContain('verliehen')
     expect(ids).toContain('leserecht')
-    expect(nftRoleBadgeLabels(NFT).join(' · ')).toMatch(/Gesichert/)
+    expect(nftRoleBadgeLabels(NFT).join(' · ')).toMatch(/Guthaben/)
   })
 })

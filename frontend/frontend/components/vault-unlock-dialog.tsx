@@ -243,6 +243,10 @@ export function VaultUnlockDialog(p: VaultUnlockDialogProps) {
   const soloPath = standaloneApk && isStandaloneSoloPath()
   const helperReady = standaloneApk ? getStandaloneHelperReadiness() : null
   const [fullStandaloneUnlock, setFullStandaloneUnlock] = useState(false)
+  const [showAltAccess, setShowAltAccess] = useState(false)
+  useEffect(() => {
+    if (!p.open) setShowAltAccess(false)
+  }, [p.open])
   const streamlined = Boolean(
     p.standaloneHelperUnlock &&
       helperReady?.hasHandoff &&
@@ -492,7 +496,16 @@ export function VaultUnlockDialog(p: VaultUnlockDialogProps) {
             </Button>
           </OptionCard>
 
-          {showImport ? (
+          {hasLocal && p.unlockMode === 'vault' && !showAltAccess ? (
+            <button
+              type="button"
+              className="w-full text-center text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              onClick={() => setShowAltAccess(true)}
+            >
+              {t('vault.otherAccess')}
+            </button>
+          ) : null}
+          {(showImport && (!hasLocal || showAltAccess || p.unlockMode === 'import')) ? (
             <OptionCard
               active={p.unlockMode === 'import'}
               onSelect={() => selectMode('import')}
@@ -563,6 +576,7 @@ export function VaultUnlockDialog(p: VaultUnlockDialogProps) {
             </OptionCard>
           ) : null}
 
+          {(!hasLocal || showAltAccess || p.unlockMode === 'create') ? (
           <OptionCard
             active={p.unlockMode === 'create'}
             onSelect={() => selectMode('create')}
@@ -669,6 +683,7 @@ export function VaultUnlockDialog(p: VaultUnlockDialogProps) {
               {p.unlocking ? t('create.creating') : t('create.create')}
             </Button>
           </OptionCard>
+          ) : null}
 
           {p.unlockError ? (
             <p className="whitespace-pre-wrap rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">

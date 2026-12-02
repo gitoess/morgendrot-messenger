@@ -4,6 +4,7 @@ import {
   STATE_NFT_TXB_CAPS,
   buildMintStateNftTransaction,
   buildUpdateStateNftTransaction,
+  buildWriteStateNftUiTransaction,
 } from '@/frontend/lib/state-nft-txb'
 
 const PKG = `0x${'ab'.repeat(32)}`
@@ -44,6 +45,20 @@ describe('state-nft-txb', () => {
       note: 'km=1',
     })
     expect(txBlob(tx)).toMatch(/update_state/)
+  })
+
+  it('buildWriteStateNftUiTransaction hängt die gelesene Objektversion an', () => {
+    const tx = buildWriteStateNftUiTransaction({
+      senderAddress: SENDER,
+      objectId: OID,
+      objectRef: { objectId: OID, version: '42', digest: 'DigestTestValue' },
+      chunks: [new Uint8Array([1, 2, 3])],
+      replace: false,
+    })
+    const blob = txBlob(tx)
+    expect(blob).toMatch(/append_ui/)
+    expect(blob).toContain('"42"')
+    expect(blob).toContain('DigestTestValue')
   })
 
   it('rejects oversize note', () => {

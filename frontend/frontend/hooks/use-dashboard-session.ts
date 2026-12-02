@@ -190,12 +190,24 @@ export function useDashboardSession(options: UseDashboardSessionOptions) {
   /** Entsperrt und stabil — verhindert kurzen Login-Dialog bei einem transienten locked-Poll. */
   const sessionUnlockedStableRef = useRef(false)
   const lockPollStreakRef = useRef(0)
+  /** Seed-Dialog ausdrücklich geöffnet — Status-Poll darf ihn nicht gleich wieder zumachen. */
+  const holdFullVaultRef = useRef(false)
+  const [sessionSignerAllowFull, setSessionSignerAllowFull] = useState(false)
   /** Verhindert vorzeitiges setLocked(false) aus Status-Poll während Profil-Anlegen läuft. */
   const standaloneUnlockInFlightRef = useRef(false)
 
   const applyLockedFromStatusPoll = useCallback(
     (defaultLocked: boolean, res: { locked?: boolean; hasKeys?: boolean }) => {
       if (standaloneUnlockInFlightRef.current) return
+      if (holdFullVaultRef.current) {
+        if (getDirectIotaSessionSigner()) {
+          holdFullVaultRef.current = false
+          setSessionSignerAllowFull(false)
+        } else {
+          setLocked(true)
+          return
+        }
+      }
       const browserReady = isBrowserSessionSignerReady(false)
       const sessionComplete = isMessengerVaultSessionComplete(res, browserReady)
 
@@ -1299,6 +1311,18 @@ export function useDashboardSession(options: UseDashboardSessionOptions) {
     setSessionSignerSyncBusy(false)
   }, [])
 
+  /** Nur vom Link im Passwort-Dialog — nicht von einem Klick auf die leere Fläche. */
+  const openFullVaultFromSessionSigner = useCallback(() => {
+    holdFullVaultRef.current = true
+    setSessionSignerAllowFull(true)
+    setUnlockMode('import')
+    setShowSignerImportOpen(true)
+    setSessionSignerSyncOpen(false)
+    setSessionSignerSyncError('')
+    setSessionSignerSyncBusy(false)
+    setLocked(true)
+  }, [])
+
   const handleSessionSignerSync = useCallback(async () => {
     const vaultPw = password.trim()
     if (!vaultPw) {
@@ -1556,6 +1580,8 @@ export function useDashboardSession(options: UseDashboardSessionOptions) {
       error: sessionSignerSyncError,
       close: closeSessionSignerSync,
       handleSync: handleSessionSignerSync,
+      allowFullVault: sessionSignerAllowFull,
+      openFullVault: openFullVaultFromSessionSigner,
     },
     helpOpen,
     setHelpOpen,

@@ -33,7 +33,8 @@
     "hideMnemonic": "Ausblenden",
     "showMnemonic": "Seed ergänzen (nur wenn Passwort allein nicht reicht)",
     "unlocking": "Wird entsperrt…",
-    "unlock": "Entsperren"
+    "unlock": "Entsperren",
+    "otherAccess": "Anderen Zugang (Seed importieren oder neues Profil)"
   },
   "import": {
     "title": "Seed importieren",

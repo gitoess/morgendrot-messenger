@@ -33,7 +33,8 @@
     "hideMnemonic": "Hide",
     "showMnemonic": "Add seed (only if password alone is not enough)",
     "unlocking": "Unlocking…",
-    "unlock": "Unlock"
+    "unlock": "Unlock",
+    "otherAccess": "Other access (import seed or new profile)"
   },
   "import": {
     "title": "Import seed",

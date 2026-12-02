@@ -14,6 +14,8 @@ export type StateNftFields = {
   statusCode: number
   note: string
   version: number
+  /** Rohbytes von ui_bytes. Bild/SVG nicht über UTF-8 zurückschreiben. */
+  uiBytes: Uint8Array
 }
 
 function isU8(raw: unknown): raw is Uint8Array {
@@ -87,6 +89,7 @@ export function parseStateNftFields(
     statusCode: numField(fields.status_code ?? fields.statusCode),
     note: utf8FromChainField(fields.note),
     version: numField(fields.version),
+    uiBytes: bytesFromChainField(fields.ui_bytes ?? fields.uiBytes) ?? new Uint8Array(0),
   }
 }
 

@@ -253,7 +253,7 @@
 <body>
 
 <header>
-  <div class="brand">◈ Lab NFT Viewer (Gated)</div>
+  <div class="brand">◈ Lab NFT Viewer</div>
   <div class="controls">
     <select id="netSelect" title="IOTA Netzwerk">
       <option value="https://api.testnet.iota.cafe">Testnet</option>
@@ -261,9 +261,9 @@
     </select>
     <input type="text" id="objInput" class="id-input" placeholder="Object-ID (0x...) oder Tx-Digest…">
     <button type="button" onclick="loadFromChain()">Laden</button>
-    <label class="gate-toggle" title="Nur Entschlüsselung, wenn Claim-Adresse = AddressOwner">
+    <label class="gate-toggle" title="Nur für Lab-Format ENC:v1: Passwortfeld erst, wenn die geclaimte Adresse der Owner ist. Bild, HTML und Zustands-NFT ignorieren den Haken. Der Claim ist kein Besitznachweis.">
       <input type="checkbox" id="gatedMode" checked>
-      Gated
+      ENC-Sperre
     </label>
     <button type="button" class="sec" onclick="toggleVault()">Tresor</button>
     <button type="button" id="walletBtn" class="wallet-btn" onclick="connectWallet()">Adresse claimen</button>
@@ -615,7 +615,12 @@ async function loadFromChain() {
 
     currentOwner = data.owner?.AddressOwner || null;
     const fields = data.content?.fields || {};
-    currentMetaName = fields.name || data.display?.data?.name || objectId.slice(0, 12);
+    const typeString = data.content?.type || "";
+    if (isStateNftContent(typeString, fields)) {
+      renderStateNft(objectId, currentOwner, fields);
+      return;
+    }
+    currentMetaName = utf8Field(fields.name) || data.display?.data?.name || objectId.slice(0, 12);
 
     let payload = extractPayloadFromFields(fields);
 
@@ -648,11 +653,12 @@ async function loadFromChain() {
 }
 
 function sniffImageMime(u8) {
-  if (!u8 || u8.length < 12) return null;
+  if (!u8 || u8.length < 3) return null;
   if (u8[0] === 0xff && u8[1] === 0xd8) return "image/jpeg";
-  if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47) return "image/png";
-  if (u8[0] === 0x47 && u8[1] === 0x49 && u8[2] === 0x46) return "image/gif";
+  if (u8.length >= 8 && u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4e && u8[3] === 0x47) return "image/png";
+  if (u8.length >= 6 && u8[0] === 0x47 && u8[1] === 0x49 && u8[2] === 0x46) return "image/gif";
   if (
+    u8.length >= 12 &&
     u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x46 &&
     u8[8] === 0x57 && u8[9] === 0x45 && u8[10] === 0x42 && u8[11] === 0x50
   ) return "image/webp";
@@ -935,6 +941,187 @@ async function unlockCurrentNft() {
     alert("Falsches Passwort oder Daten.");
     setStatus("Entschlüsselung fehlgeschlagen.", true);
   }
+}
+
+function utf8Field(v) {
+  const c = coerceFieldValue(v);
+  if (c instanceof Uint8Array) return new TextDecoder("utf-8", { fatal: false }).decode(c);
+  if (typeof c === "string") return c;
+  return "";
+}
+
+function isStateNftContent(typeString, fields) {
+  if (typeof typeString === "string" && /::state_nft::StateNft$/i.test(typeString)) return true;
+  return !!(fields && (fields.ui_bytes != null || fields.uiBytes != null) && fields.note != null && fields.kind != null && fields.state_value != null);
+}
+
+function stateNoteRows(note) {
+  const t = (note || "").trim();
+  if (!t) return [];
+  try {
+    const j = JSON.parse(t);
+    if (j && j.v === 1 && j.k === "fields" && Array.isArray(j.rows)) {
+      return j.rows
+        .map((r) => ({ n: String((r && (r.n || r.name)) || ""), v: String((r && (r.v || r.value)) || "") }))
+        .filter((r) => r.n || r.v);
+    }
+    if (j && j.v === 1 && j.k === "ledger" && Array.isArray(j.entries)) {
+      return j.entries.map((e) => ({ n: String(e.date || ""), v: String(e.text || "") })).filter((r) => r.n || r.v);
+    }
+    if (j && j.v === 1 && j.k === "table" && Array.isArray(j.rows)) {
+      return j.rows.map((r) => ({
+        n: String((Array.isArray(r) ? r[0] : "") || ""),
+        v: String((Array.isArray(r) ? r[1] : "") || "")
+      })).filter((r) => r.n || r.v);
+    }
+    if (j && j.v === 1 && j.k === "game") {
+      return [
+        { n: "Punkte", v: String(j.score ?? "") },
+        { n: "Level", v: String(j.level ?? "") },
+        { n: "Leben", v: String(j.lives ?? "") }
+      ];
+    }
+  } catch (_) { /* Klartext */ }
+  return [{ n: "Notiz", v: t.slice(0, 200) }];
+}
+
+function isAsciiMagic(u8, magic) {
+  if (u8.length < magic.length) return false;
+  for (let i = 0; i < magic.length; i++) if (u8[i] !== magic.charCodeAt(i)) return false;
+  return true;
+}
+
+function b64ToU8(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function openStoredUi(u8) {
+  if (!isAsciiMagic(u8, "MORGST1")) {
+    return { status: "ready", bytes: u8, encrypted: isAsciiMagic(u8, "MORGIMGE1") };
+  }
+  if (u8.length < 45 || u8[7] !== 1) return { status: "bad" };
+  const total = ((u8[9] << 24) | (u8[10] << 16) | (u8[11] << 8) | u8[12]) >>> 0;
+  const have = u8.length - 45;
+  if (have < total) return { status: "partial", have: have, total: total };
+  if (have !== total) return { status: "bad" };
+  const payload = u8.slice(45);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", payload));
+  for (let i = 0; i < 32; i++) if (hash[i] !== u8[13 + i]) return { status: "bad" };
+  return { status: "ready", bytes: payload, encrypted: u8[8] === 1 || isAsciiMagic(payload, "MORGIMGE1") };
+}
+
+async function decryptMorg(blob, password) {
+  const metaLen = (blob[9] << 8) | blob[10];
+  const meta = JSON.parse(new TextDecoder().decode(blob.slice(11, 11 + metaLen)));
+  const material = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveKey"]
+  );
+  const key = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: b64ToU8(meta.saltB64), iterations: meta.iterations, hash: "SHA-256" },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["decrypt"]
+  );
+  return new Uint8Array(
+    await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64ToU8(meta.ivB64) }, key, blob.slice(11 + metaLen))
+  );
+}
+
+function paintStatePreview(ui, parent, name) {
+  const mime = sniffImageMime(ui);
+  const text = new TextDecoder("utf-8", { fatal: false }).decode(ui);
+  if (mime) {
+    lastObjectUrl = URL.createObjectURL(new Blob([ui], { type: mime }));
+    parent.appendChild(el("img", { className: "preview-img", src: lastObjectUrl, alt: name }));
+  } else if (text.trimStart().toLowerCase().startsWith("<svg") || /<svg[\s>]/i.test(text)) {
+    const holder = el("div", { style: "min-height:240px;display:flex;flex-direction:column;" });
+    parent.appendChild(holder);
+    mountSandboxedSvg(holder, text);
+  } else if (/<!doctype html/i.test(text) || /<html[\s>]/i.test(text)) {
+    const holder = el("div", { style: "min-height:220px;display:flex;flex-direction:column;" });
+    parent.appendChild(holder);
+    mountSandboxedHtml(holder, text);
+    holder.style.minHeight = "220px";
+    const frame = holder.querySelector("iframe");
+    if (frame) frame.style.height = "220px";
+  }
+}
+
+async function renderStateNft(objectId, owner, fields) {
+  const name = utf8Field(fields.name) || "Zustands-NFT";
+  const rows = stateNoteRows(utf8Field(fields.note));
+  const ui = coerceFieldValue(fields.ui_bytes != null ? fields.ui_bytes : fields.uiBytes);
+  currentMetaName = name;
+  const stageTitle = document.getElementById("stageTitle");
+  const stageBadge = document.getElementById("stageBadge");
+  const stageBody = clearStageBody();
+  stageTitle.textContent = name + (owner ? " (Owner: " + owner.slice(0, 6) + "…" + owner.slice(-4) + ")" : "");
+  stageBadge.textContent = "ZUSTAND";
+  stageBadge.className = "badge";
+  stageBody.style.cssText = "flex:1;display:flex;flex-direction:column;gap:12px;min-height:440px;padding:8px;align-items:stretch;overflow:auto;";
+
+  if (ui instanceof Uint8Array && ui.length) {
+    const opened = await openStoredUi(ui);
+    if (opened.status === "partial") {
+      stageBody.appendChild(el("p", {
+        text: "Unvollständig: " + opened.have + " von " + opened.total + " B. Die Karte wird nicht angezeigt."
+      }));
+    } else if (opened.status !== "ready") {
+      stageBody.appendChild(el("p", {
+        style: "color:var(--err)",
+        text: "Prüfsumme stimmt nicht. Die Karte wird nicht angezeigt."
+      }));
+    } else if (opened.encrypted) {
+      const row = el("div", { style: "display:flex;gap:8px;align-items:center;" });
+      const pass = el("input", { type: "password", placeholder: "Passphrase…", style: "flex:1;" });
+      const holder = el("div", { style: "min-height:220px;display:flex;flex-direction:column;" });
+      row.appendChild(pass);
+      row.appendChild(el("button", {
+        type: "button",
+        text: "Öffnen",
+        onclick: async () => {
+          try {
+            const plain = await decryptMorg(opened.bytes, pass.value);
+            holder.replaceChildren();
+            paintStatePreview(plain, holder, name);
+            setStatus("Entschlüsselt.");
+          } catch (e) {
+            alert("Falsche Passphrase oder beschädigte Daten.");
+          }
+        }
+      }));
+      stageBody.appendChild(row);
+      stageBody.appendChild(holder);
+      setStatus("MORGIMGE1 — Passphrase eingeben. ENC-Sperre gilt hier nicht.");
+    } else {
+      paintStatePreview(opened.bytes, stageBody, name);
+    }
+  }
+
+  const kv = [
+    el("div", { text: "Object ID" }), el("div", { text: objectId }),
+    el("div", { text: "Version" }), el("div", { text: String(fields.version != null ? fields.version : "—") })
+  ];
+  if (!rows.length) {
+    kv.push(el("div", { text: "Daten" }), el("div", { text: "noch leer — unter Zustand auf der Karte eintragen" }));
+  } else {
+    for (const r of rows) {
+      kv.push(el("div", { text: r.n || "—" }), el("div", { text: r.v || "—" }));
+    }
+  }
+  stageBody.appendChild(el("div", { className: "card" }, [
+    el("h3", { text: "Daten auf dem NFT" }),
+    el("div", { className: "kv" }, kv)
+  ]));
+  setStatus(rows.length ? "Zustands-NFT: Vorschau und " + rows.length + " Zeile(n)." : "Zustands-NFT: Vorschau, noch ohne Zeilen.");
 }
 
 function renderRawObject(id, owner, fields) {

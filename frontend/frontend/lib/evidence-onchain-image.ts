@@ -8,6 +8,10 @@
  */
 
 import { isEvidenceImageEncryptedBlob } from '@/frontend/lib/evidence-image-crypto'
+import { openStateUi } from '@/frontend/lib/state-nft-blob'
+import { getStateNftCallPackageId, getStateNftPackageId } from '@/frontend/lib/state-nft-package'
+import { stateNftUiMime } from '@/frontend/lib/state-nft-payload'
+import { bytesFromChainField, isStateNftTypeString, utf8FromChainField } from '@/frontend/lib/state-nft-view'
 
 /** ~100 KB Rohdaten — Puffer für Overhead unter typischen TX-Limits. */
 /**
@@ -45,12 +49,17 @@ export function knownImageNftStructTypes(): string[] {
   return KNOWN_IMAGE_NFT_PACKAGE_IDS.map((p) => `${p.toLowerCase()}::image_nft::ImageNFT`)
 }
 
-/** ImageNFT + bekannte URL-NFT-Typen für parallele StructType-Queries. */
+/** ImageNFT + URL-NFTs + StateNft (wenn Package-ID da) für parallele StructType-Queries. */
 export function knownOwnerGalleryStructTypes(): string[] {
-  return [
+  const out = [
     ...knownImageNftStructTypes(),
     ...KNOWN_URL_NFT_STRUCT_TYPES.map((t) => normalizeMoveStructType(t)),
   ]
+  const pkg = getStateNftPackageId()
+  const call = getStateNftCallPackageId()
+  if (pkg) out.push(normalizeMoveStructType(`${pkg}::state_nft::StateNft`))
+  if (call && call !== pkg) out.push(normalizeMoveStructType(`${call}::state_nft::StateNft`))
+  return out
 }
 
 const HEX_OBJECT_ID = /^0x[a-f0-9]{64}$/i
@@ -687,6 +696,8 @@ export type EvidenceOwnerListItem = {
   error?: string
   needsPassphrase?: boolean
   ciphertext?: Uint8Array
+  /** Rohe ui_bytes, auch im MORGST1-Rahmen. Die Galerie packt sie vor der Vorschau aus. */
+  stateUiBytes?: Uint8Array
 }
 
 export type FetchEvidenceImagesByOwnerResult =
@@ -712,6 +723,32 @@ export function evidenceOwnerItemFromObjectData(d: {
   if (!d?.objectId) return null
   const objectId = String(d.objectId).toLowerCase()
   const typeString = String(d.type || '').trim()
+  if (isStateNftTypeString(typeString)) {
+    const raw =
+      d.content && typeof d.content === 'object' && 'fields' in (d.content as object)
+        ? ((d.content as { fields?: Record<string, unknown> }).fields ?? {})
+        : {}
+    const nm = utf8FromChainField(raw.name) || 'Zustands-NFT'
+    const ui = bytesFromChainField(raw.ui_bytes ?? raw.uiBytes)
+    const mime = ui ? stateNftUiMime(ui) : null
+    return {
+      objectId,
+      name: `Zustand · ${nm}`,
+      description: 'Felder',
+      classification: 'zustand',
+      stateUiBytes: ui && ui.length ? ui : undefined,
+      parsed: mime && ui
+        ? { ok: true, bytes: ui, mime, encryptedFlag: false, needsPassphrase: false }
+        : undefined,
+      match: {
+        isImageNftType: false,
+        isKnownPackage: true,
+        hasImageDataField: Boolean(mime),
+        hasMediaUrl: false,
+        typeString,
+      },
+    }
+  }
   const extracted = extractEvidenceFieldsFromMoveContent(d.content)
   const match = classifyEvidenceObjectType(typeString, extracted)
   const meta = {
@@ -753,6 +790,29 @@ export function evidenceOwnerItemFromObjectData(d: {
     return { objectId, match: matchWithUrl, ...meta, displayUrl: mediaUrl, source: 'url' }
   }
   return null
+}
+
+/** MORGST1 auspacken, damit die Galerie Bild oder HTML zeigt statt eines leeren Rahmens. */
+async function unwrapStateNftForGallery(item: EvidenceOwnerListItem): Promise<EvidenceOwnerListItem> {
+  if (item.classification !== 'zustand' || !item.stateUiBytes?.length) return item
+  const opened = await openStateUi(item.stateUiBytes)
+  if (opened.status !== 'ready') return item
+  if (opened.encrypted) {
+    return {
+      ...item,
+      parsed: undefined,
+      needsPassphrase: true,
+      ciphertext: opened.bytes,
+    }
+  }
+  const mime = stateNftUiMime(opened.bytes)
+  if (!mime) return item
+  return {
+    ...item,
+    needsPassphrase: false,
+    ciphertext: undefined,
+    parsed: { ok: true, bytes: opened.bytes, mime, encryptedFlag: false, needsPassphrase: false },
+  }
 }
 
 /**
@@ -823,10 +883,11 @@ export async function fetchEvidenceImagesByOwner(
         }
       }
     }
+    const items = await Promise.all([...byId.values()].map(unwrapStateNftForGallery))
     return {
       ok: true,
       owner,
-      items: [...byId.values()],
+      items,
       nextCursor,
       hasNextPage,
     }

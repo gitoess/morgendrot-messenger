@@ -1,6 +1,6 @@
 /**
- * Mint-Dateitypen für ImageNFT.image_data — ehrlich begrenzt (~100 KB Cap).
- * EXE/Wasm/PDF: bewusst nicht (Malware / kein Viewer-Kern).
+ * Mint-Dateitypen. ImageNFT bleibt ein Chain-Argument (max. 16 KB).
+ * Zustands-NFT-Fotos bis 48 KB. EXE/Wasm/PDF/Audio: hier nicht.
  */
 
 import {
@@ -14,7 +14,7 @@ export const EVIDENCE_MINT_FILE_ACCEPT =
 
 export function guessEvidenceMintContentType(file: File): string {
   const name = file.name.toLowerCase()
-  const t = (file.type || '').trim().toLowerCase()
+  const t = (file.type || '').split(';')[0].trim().toLowerCase()
   if (t && (isEvidenceRasterImageMime(t) || isEvidenceLabPayloadMime(t) || t === 'image/svg+xml')) {
     return t
   }
@@ -39,4 +39,4 @@ export function isAllowedEvidenceMintFile(file: File): boolean {
 }
 
 export const EVIDENCE_MINT_FILE_HINT =
-  'Raster: PNG/JPEG/WebP/GIF (Auto-~12 KB). Lab: SVG/HTML/… als Bytes — hart max. ~16 KB (IOTA Pure-Arg 16384; Enc noch kleiner). Kein EXE/PDF/Wasm.'
+  'Bild-NFT: PNG/JPEG/WebP/GIF auf ~12 KB (ein Argument, max. 16 KB). Zustands-NFT: Foto bis 48 KB, HTML/SVG bis 199 955 B. Kein Audio, kein EXE/PDF.'

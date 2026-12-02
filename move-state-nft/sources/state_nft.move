@@ -4,7 +4,8 @@
 /// - Eigenes Package: ImageNFT + messaging/Move-Kern bleiben unverändert.
 /// - Nur aktueller Object-Owner kann `&mut` übergeben → Update/Burn.
 /// - Historie = Events (kein unbegrenzter on-chain Vektor).
-/// - Caps: ui ≤ 16000 B, note ≤ 512 B (Pure-Arg-Nähe ImageNFT).
+/// - Ein Aufruf: ui-Chunk ≤ 16000 B (Pure-Arg). Gespeichert bis 200000 B via `append_ui`.
+/// - note ≤ 512 B.
 module state_nft::state_nft {
     use 0x2::event;
     use 0x2::object::{Self, ID, UID};
@@ -19,7 +20,10 @@ module state_nft::state_nft {
 
     const MAX_KIND: u64 = 64;
     const MAX_NAME: u64 = 128;
-    const MAX_UI: u64 = 16000;
+    /// Ein Pure-Argument. Die Chain lehnt ≥ 16384 B ab.
+    const MAX_UI_CHUNK: u64 = 16000;
+    /// Objekt-Inhalt, nicht ein Aufruf. Unter dem 250-KB-Objektlimit.
+    const MAX_UI_STORED: u64 = 200000;
     const MAX_NOTE: u64 = 512;
 
     /// Owned (`AddressOwner`). `store` erlaubt Wallet-/SDK-Transfer ohne Extra-Entry.
@@ -69,7 +73,7 @@ module state_nft::state_nft {
     fun assert_caps(kind: &vector<u8>, name: &vector<u8>, ui_bytes: &vector<u8>, note: &vector<u8>) {
         assert!(vector::length(kind) <= MAX_KIND, E_KIND_TOO_LONG);
         assert!(vector::length(name) <= MAX_NAME, E_NAME_TOO_LONG);
-        assert!(vector::length(ui_bytes) <= MAX_UI, E_UI_TOO_LONG);
+        assert!(vector::length(ui_bytes) <= MAX_UI_CHUNK, E_UI_TOO_LONG);
         assert!(vector::length(note) <= MAX_NOTE, E_NOTE_TOO_LONG);
     }
 
@@ -134,7 +138,7 @@ module state_nft::state_nft {
         ui_bytes: vector<u8>,
         ctx: &mut TxContext,
     ) {
-        assert!(vector::length(&ui_bytes) <= MAX_UI, E_UI_TOO_LONG);
+        assert!(vector::length(&ui_bytes) <= MAX_UI_CHUNK, E_UI_TOO_LONG);
         let ui_len = vector::length(&ui_bytes);
         nft.ui_bytes = ui_bytes;
         nft.version = nft.version + 1;
@@ -143,6 +147,25 @@ module state_nft::state_nft {
             by: tx_context::sender(ctx),
             version: nft.version,
             ui_len,
+        });
+    }
+
+    /// Hängt einen Chunk an `ui_bytes`. Erstes Stück kommt über `mint` oder `update_ui` (ersetzt).
+    public entry fun append_ui(
+        nft: &mut StateNft,
+        chunk: vector<u8>,
+        ctx: &mut TxContext,
+    ) {
+        let chunk_len = vector::length(&chunk);
+        assert!(chunk_len <= MAX_UI_CHUNK, E_UI_TOO_LONG);
+        assert!(vector::length(&nft.ui_bytes) + chunk_len <= MAX_UI_STORED, E_UI_TOO_LONG);
+        vector::append(&mut nft.ui_bytes, chunk);
+        nft.version = nft.version + 1;
+        event::emit(StateNftUiUpdated {
+            id: object::id(nft),
+            by: tx_context::sender(ctx),
+            version: nft.version,
+            ui_len: vector::length(&nft.ui_bytes),
         });
     }
 
@@ -176,7 +199,8 @@ module state_nft::state_nft {
     public fun note(nft: &StateNft): &vector<u8> { &nft.note }
     public fun version(nft: &StateNft): u64 { nft.version }
 
-    public fun max_ui(): u64 { MAX_UI }
+    public fun max_ui(): u64 { MAX_UI_CHUNK }
+    public fun max_ui_stored(): u64 { MAX_UI_STORED }
     public fun max_note(): u64 { MAX_NOTE }
 
     // ─── Tests (Variante A) ───────────────────────────────────────────
@@ -319,6 +343,49 @@ module state_nft::state_nft {
                 i = i + 1;
             };
             mint(kind, b"x", b"", 0, 0, b"", ts::ctx(&mut scenario));
+        };
+        ts::end(scenario);
+    }
+
+    #[test]
+    fun test_append_ui_grows_past_one_chunk() {
+        let owner = @0xA;
+        let scenario = ts::begin(owner);
+        ts::next_tx(&mut scenario, owner);
+        {
+            mint(b"fields", b"Karte", b"abc", 0, 0, b"", ts::ctx(&mut scenario));
+        };
+        ts::next_tx(&mut scenario, owner);
+        {
+            let nft = ts::take_from_sender<StateNft>(&scenario);
+            append_ui(&mut nft, b"def", ts::ctx(&mut scenario));
+            assert!(*ui_bytes(&nft) == b"abcdef", 0);
+            assert!(version(&nft) == 1, 1);
+            ts::return_to_sender(&scenario, nft);
+        };
+        ts::end(scenario);
+    }
+
+    #[test]
+    #[expected_failure(abort_code = E_UI_TOO_LONG)]
+    fun test_append_chunk_too_long_aborts() {
+        let owner = @0xA;
+        let scenario = ts::begin(owner);
+        ts::next_tx(&mut scenario, owner);
+        {
+            mint(b"fields", b"Karte", b"", 0, 0, b"", ts::ctx(&mut scenario));
+        };
+        ts::next_tx(&mut scenario, owner);
+        {
+            let nft = ts::take_from_sender<StateNft>(&scenario);
+            let big = vector::empty<u8>();
+            let i = 0;
+            while (i < 16001) {
+                vector::push_back(&mut big, 120);
+                i = i + 1;
+            };
+            append_ui(&mut nft, big, ts::ctx(&mut scenario));
+            ts::return_to_sender(&scenario, nft);
         };
         ts::end(scenario);
     }

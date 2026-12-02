@@ -75,17 +75,17 @@ npm run desktop:exe:c
 
 Artefakt (lokal):
 
-- `exports/messenger-desktop-exe-c-v12/win-unpacked/IOTA-Messenger.exe` (zum Testen)
-- Portable: `exports/messenger-desktop-exe-c-v12/IOTA-Messenger-Standalone-Portable.exe`
+- `exports/messenger-desktop-exe-c-v13/win-unpacked/IOTA-Messenger.exe` (zum Testen)
+- Portable: `exports/messenger-desktop-exe-c-v13/IOTA-Messenger-Standalone-Portable.exe`
 
-**Verteilen:** GitHub Release-Tag **`exe-c-v12`** (Asset `IOTA-Messenger-Standalone-Portable.exe`) — **nicht** die EXE ins Git committen.
+**Verteilen:** GitHub Release-Tag **`exe-c-v13`** (Asset `IOTA-Messenger-Standalone-Portable.exe`) — **nicht** die EXE ins Git committen.
 
 Hinweise:
 
 - Nutzerdaten: **`%APPDATA%\Morgendrot-Messenger\`** — `.env` **bleibt erhalten**; Erststart aus iota-messenger-`.env.example`. Null-`PACKAGE_ID`/`MAILBOX_ID` werden aus dem Example nachgezogen (keine Secrets).
 - Build-Pflicht: **`NEXT_PUBLIC_PRODUCT_ID=iota-messenger`** (sonst Caps = Morgendrot → SOS/Handoff sichtbar).
-- Laufzeit: Next Production **:3341**, API :3342. Fenster: einmalige Navigation nach API+UI.
+- Laufzeit: Next Production **:3341**, API :3342. Die Bereitschaftsprüfung fragt **`127.0.0.1`**, nicht nur `localhost` (auf manchen Windows-PCs ist localhost nur IPv6). Sind 3341/3342 von Windows gesperrt, nimmt der Start das nächste freie Paar. Fenster: einmalige Navigation, sobald API und UI antworten.
 - `asar: false` · Locales `de`/`en-US` · Bundle ohne TypeScript-Package/Maps.
-- Unpacked groß durch Electron-Runtime; Portable ~100 MB. Artefakt (lokal): **`…-exe-c-v12`**.
+- Unpacked groß durch Electron-Runtime; Portable ~100 MB. Artefakt (lokal): **`…-exe-c-v13`**. v12 bleibt das vorherige Release.
 - Alte `…-c-v2` … `…-c-v11` = Wegwerf. Edition: `MESSENGER_EDITION=iota-messenger`.
 - Einstellungen → IOTA: „Wo senden?“ / Gas über `shouldUseManagedNetworkSettings` (Edition = an).

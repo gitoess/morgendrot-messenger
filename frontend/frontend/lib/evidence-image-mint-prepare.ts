@@ -12,6 +12,7 @@ import {
   isEvidenceLabPayloadMime,
   isEvidenceRasterImageMime,
 } from '@/frontend/lib/evidence-onchain-image'
+import { STATE_UI_PAYLOAD_MAX } from '@/frontend/lib/state-nft-blob'
 
 /** Soft-Ziel wie IOTA-Nachrichten (~12 KB); darunter wird nicht neu kodiert. */
 export const EVIDENCE_MINT_TARGET_BYTES = 12_000
@@ -72,7 +73,7 @@ export async function prepareEvidenceImageForMint(
   if (isEvidenceLabPayloadMime(ct) || (ct.startsWith('text/') && !isEvidenceRasterImageMime(ct))) {
     if (originalBytes > EVIDENCE_IMAGE_MAX_RAW_BYTES) {
       throw new Error(
-        `Lab-Payload zu groß (${originalBytes} B, max. ${EVIDENCE_IMAGE_MAX_RAW_BYTES} B on-chain). Kein „ohne Limit“.`
+        `Bild-NFT: diese Datei hat ${originalBytes} B, erlaubt sind ${EVIDENCE_IMAGE_MAX_RAW_BYTES} B. Für HTML/SVG bis ${STATE_UI_PAYLOAD_MAX} B „Als Zustands-NFT minten“ anhaken.`
       )
     }
     return { bytes: plainBytes, contentType: ct, resized: false, originalBytes }

@@ -9,6 +9,8 @@ export type DirectSignAndExecuteResult = {
   errorDetail?: string
   /** Aus effects.gasUsed — z. B. Burn-Toast Storage-Rebate. */
   gasSummary?: { storageRebate?: string; storageCost?: string; computationCost?: string }
+  /** effects.created — beim Mint die neue Object-ID, ohne zweiten RPC. */
+  createdObjectIds?: string[]
 }
 
 function parseEffectsStatus(resp: unknown): string | undefined {
@@ -47,6 +49,22 @@ export function isDirectChainExecutionSuccess(digest: string | undefined, status
   return st === 'success' || st === 'submitted'
 }
 
+const HEX64 = /^0x[a-fA-F0-9]{64}$/
+
+/** Object-IDs aus effects.created der signAndExecute-Antwort. */
+export function createdObjectIdsFromExecuteResponse(resp: unknown): string[] {
+  const created = (resp as { effects?: { created?: unknown[] } })?.effects?.created
+  if (!Array.isArray(created)) return []
+  const ids: string[] = []
+  for (const item of created) {
+    if (!item || typeof item !== 'object') continue
+    const o = item as { objectId?: unknown; reference?: { objectId?: unknown } }
+    const raw = o.reference?.objectId ?? o.objectId
+    if (typeof raw === 'string' && HEX64.test(raw.trim())) ids.push(raw.trim().toLowerCase())
+  }
+  return ids
+}
+
 function parseEffectsGasSummary(resp: unknown): DirectSignAndExecuteResult['gasSummary'] | undefined {
   const gu = (resp as { effects?: { gasUsed?: Record<string, unknown> } })?.effects?.gasUsed
   if (!gu || typeof gu !== 'object') return undefined
@@ -72,10 +90,12 @@ export async function signAndExecuteTransactionWithSigner(opts: {
   const status = parseEffectsStatus(resp)
   const errorDetail = parseEffectsErrorDetail(resp)
   const gasSummary = parseEffectsGasSummary(resp)
+  const createdObjectIds = createdObjectIdsFromExecuteResponse(resp)
   return {
     digest,
     status: status || (digest ? 'success' : undefined),
     ...(errorDetail ? { errorDetail } : {}),
     ...(gasSummary ? { gasSummary } : {}),
+    ...(createdObjectIds.length ? { createdObjectIds } : {}),
   }
 }

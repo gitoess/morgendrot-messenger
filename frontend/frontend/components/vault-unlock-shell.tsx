@@ -41,7 +41,9 @@ export function VaultUnlockShell(p: {
     >
       <DialogContent
         className={PANEL_CLASS}
+        showCloseButton={false}
         onPointerDownOutside={(e) => e.preventDefault()}
+        onInteractOutside={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => p.open && e.preventDefault()}
       >
         {p.children}

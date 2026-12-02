@@ -21,6 +21,7 @@ export type IotaActivityKind =
   | 'nft_sent'
   | 'nft_received'
   | 'nft_burned'
+  | 'nft_updated'
   | 'coin_in'
   | 'coin_out'
 
@@ -302,6 +303,8 @@ export function iotaActivityKindLabel(kind: IotaActivityKind): string {
       return 'NFT ←'
     case 'nft_burned':
       return 'NFT vernichtet'
+    case 'nft_updated':
+      return 'Zustand gespeichert'
     case 'coin_in':
       return 'Coin ←'
     case 'coin_out':

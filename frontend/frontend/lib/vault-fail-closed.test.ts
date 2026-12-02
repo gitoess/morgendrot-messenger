@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { shouldApplyVaultFailClosedOverlay } from '@/frontend/lib/vault-fail-closed'
+import {
+  shouldApplyVaultFailClosedOverlay,
+  shouldSuppressFullVaultForSessionSigner,
+} from '@/frontend/lib/vault-fail-closed'
 
 describe('shouldApplyVaultFailClosedOverlay', () => {
   it('aus wenn Tresor offen', () => {
@@ -33,6 +36,36 @@ describe('shouldApplyVaultFailClosedOverlay', () => {
       shouldApplyVaultFailClosedOverlay({
         vaultSessionLocked: true,
         suppressForHelperSeed: true,
+      })
+    ).toBe(false)
+  })
+
+  it('Passwort-Dialog bleibt zuständig, auch wenn er zu ist', () => {
+    expect(
+      shouldSuppressFullVaultForSessionSigner({
+        statusPollAttempted: true,
+        backendVaultUnlocked: true,
+        browserSignerReady: false,
+        userAskedForFullUnlock: false,
+      })
+    ).toBe(true)
+  })
+
+  it('großer Dialog, wenn der Tresor selbst zu ist oder der Nutzer den Seed-Dialog will', () => {
+    expect(
+      shouldSuppressFullVaultForSessionSigner({
+        statusPollAttempted: true,
+        backendVaultUnlocked: false,
+        browserSignerReady: false,
+        userAskedForFullUnlock: false,
+      })
+    ).toBe(false)
+    expect(
+      shouldSuppressFullVaultForSessionSigner({
+        statusPollAttempted: true,
+        backendVaultUnlocked: true,
+        browserSignerReady: false,
+        userAskedForFullUnlock: true,
       })
     ).toBe(false)
   })

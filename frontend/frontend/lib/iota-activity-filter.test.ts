@@ -17,6 +17,7 @@ describe('iotaActivityMatchesFilter', () => {
     expect(iotaActivityMatchesFilter(row({ kind: 'nft_received', summary: 'x' }), 'in')).toBe(true)
     expect(iotaActivityMatchesFilter(row({ kind: 'coin_out', summary: 'x' }), 'out')).toBe(true)
     expect(iotaActivityMatchesFilter(row({ kind: 'nft_mint', summary: 'x' }), 'nft')).toBe(true)
+    expect(iotaActivityMatchesFilter(row({ kind: 'nft_updated', summary: 'Zustand' }), 'nft')).toBe(true)
     expect(iotaActivityMatchesFilter(row({ kind: 'msg_burned', summary: 'x' }), 'msg')).toBe(true)
     expect(
       iotaActivityMatchesFilter(row({ kind: 'nft_sent', summary: 'Zeitkapsel-Verleih' }), 'lease')
